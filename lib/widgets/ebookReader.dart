@@ -26,8 +26,27 @@ void _epubViewer(Book book) {
       ),
     );
   } else {
-    DatabaseService.deleteBook(
-      book.id,
-    ).whenComplete(() => env.bookstore.getBooks());
+    showMissingBookFile(env.navigation.navigatorKey.currentContext!, book);
   }
+}
+
+@visibleForTesting
+void showMissingBookFile(
+  BuildContext context,
+  Book book, {
+  Future<bool> Function(String id) deleteBook = DatabaseService.deleteBook,
+  Future<void> Function()? refreshLibrary,
+}) {
+  ScaffoldMessenger.of(context).showSnackBar(
+    SnackBar(
+      content: const Text("This book's file is missing"),
+      action: SnackBarAction(
+        label: 'Remove',
+        onPressed: () {
+          deleteBook(book.id)
+              .whenComplete(refreshLibrary ?? () => env.bookstore.getBooks());
+        },
+      ),
+    ),
+  );
 }

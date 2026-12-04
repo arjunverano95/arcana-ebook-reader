@@ -1,9 +1,9 @@
 import 'dart:async';
 import 'dart:ui' show DisplayFeature, DisplayFeatureState, DisplayFeatureType;
 
+import 'package:arcana_ebook_reader/reader/position/reading_position.dart';
 import 'package:arcana_ebook_reader/reader/reader_adapter.dart';
 import 'package:arcana_ebook_reader/reader/shell/reader_scaffold.dart';
-import 'package:arcana_ebook_reader/reader/shell/reading_position_provisional.dart';
 import 'package:arcana_ebook_reader/reader/shell/reading_settings.dart';
 import 'package:arcana_ebook_reader/theme/app_theme.dart';
 import 'package:arcana_ebook_reader/widgets/error_view.dart';

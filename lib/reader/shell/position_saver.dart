@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:arcana_ebook_reader/reader/shell/reading_position_provisional.dart';
+import 'package:arcana_ebook_reader/reader/position/reading_position.dart';
 import 'package:flutter/foundation.dart';
 
 /// Saves the reader's position without writing on every page turn.

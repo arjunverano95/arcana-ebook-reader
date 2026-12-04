@@ -1,7 +1,7 @@
 import 'dart:async';
 
+import 'package:arcana_ebook_reader/reader/position/reading_position.dart';
 import 'package:arcana_ebook_reader/reader/reader_adapter.dart';
-import 'package:arcana_ebook_reader/reader/shell/reading_position_provisional.dart';
 import 'package:arcana_ebook_reader/reader/shell/reading_settings.dart';
 import 'package:material_ui/material_ui.dart';
 

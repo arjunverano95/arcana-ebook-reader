@@ -1,7 +1,7 @@
 import 'dart:async';
 
+import 'package:arcana_ebook_reader/reader/position/reading_position.dart';
 import 'package:arcana_ebook_reader/reader/shell/position_saver.dart';
-import 'package:arcana_ebook_reader/reader/shell/reading_position_provisional.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 ReadingPosition _at(int n) => ReadingPosition.page(page: n, pageCount: 1000);

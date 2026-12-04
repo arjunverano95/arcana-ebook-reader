@@ -87,7 +87,6 @@ class ReaderScaffold extends StatefulWidget {
     required this.onRemove,
     this.contentsSlot,
     this.bookmarkSlot,
-    this.onClosed,
     this.saveDebounce = const Duration(milliseconds: 600),
     this.saveMaxWait = const Duration(seconds: 1),
   });
@@ -108,11 +107,6 @@ class ReaderScaffold extends StatefulWidget {
 
   /// The bookmark control for the top bar. Null hides it.
   final ReaderSlotBuilder? bookmarkSlot;
-
-  /// Called once, from dispose, with a future that completes when the last
-  /// position save has finished (the pending position is flushed first). The
-  /// caller uses it to refresh the library after the final save.
-  final ValueChanged<Future<void>>? onClosed;
 
   final Duration saveDebounce;
   final Duration saveMaxWait;
@@ -226,13 +220,7 @@ class _ReaderScaffoldState extends State<ReaderScaffold> {
 
   @override
   void dispose() {
-    final Future<void> done = _saver.flush().then((_) => _saver.idle);
-    final ValueChanged<Future<void>>? onClosed = widget.onClosed;
-    if (onClosed == null) {
-      unawaited(done);
-    } else {
-      onClosed(done);
-    }
+    unawaited(_saver.flush());
     _saver.dispose();
     _progressSub?.cancel();
     _tapSub?.cancel();

@@ -1,5 +1,5 @@
 import 'package:arcana_ebook_reader/database/database.dart';
-import 'package:drift/drift.dart';
+import 'package:arcana_ebook_reader/database/db_result.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -14,7 +14,6 @@ BooksCompanion _book({required String id, int isFavorite = 0}) {
     fileType: 'epub',
     fileSize: 1024,
     lastReadLocator: '',
-    coverImageData: Uint8List(0),
   );
 }
 
@@ -30,13 +29,14 @@ void main() {
   });
 
   test('inserted book is read back with getAllBooks', () async {
-    await db.insertBook(_book(id: 'book-1'));
+    expect(await db.insertBook(_book(id: 'book-1')), isA<DbOk<void>>());
 
     final books = await db.getAllBooks();
 
     expect(books, hasLength(1));
     expect(books.single.id, 'book-1');
     expect(books.single.title, 'Title book-1');
+    expect(books.single.coverImageData, isNull);
   });
 
   test('getFavoriteBooks returns only books with isFavorite set', () async {

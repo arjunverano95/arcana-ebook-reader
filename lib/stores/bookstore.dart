@@ -1,8 +1,14 @@
+import 'package:arcana_ebook_reader/database/db_result.dart';
 import 'package:arcana_ebook_reader/models/Book.dart';
+import 'package:arcana_ebook_reader/reader/position/reading_position.dart';
 import 'package:arcana_ebook_reader/services/database_service.dart';
 import 'package:mobx/mobx.dart';
 
 part 'bookstore.g.dart';
+
+/// How many books the recently read list holds, the same as the service's
+/// default `getRecentlyReadBooks` limit.
+const _recentlyReadLimit = 10;
 
 class Bookstore = BookstoreBase with _$Bookstore;
 
@@ -19,14 +25,23 @@ abstract class BookstoreBase with Store {
   @observable
   bool isLoading = false;
 
+  /// Why the last full load failed, or null when it succeeded. The lists keep
+  /// their previous content on a failure.
+  @observable
+  DbFailureReason? loadError;
+
   @action
   Future<void> getBooks() async {
     isLoading = true;
     try {
-      var newBooks = await DatabaseService.getAllBooks();
-      books = newBooks;
-    } catch (e) {
-      // Handle error
+      final result = await DatabaseService.getAllBooks();
+      switch (result) {
+        case DbOk(:final value):
+          books = value;
+          loadError = null;
+        case DbFailure(:final reason):
+          loadError = reason;
+      }
     } finally {
       isLoading = false;
     }
@@ -34,119 +49,142 @@ abstract class BookstoreBase with Store {
 
   @action
   Future<void> getFavoriteBooks() async {
-    try {
-      favoriteBooks = await DatabaseService.getFavoriteBooks();
-    } catch (e) {
-      // Handle error
+    final result = await DatabaseService.getFavoriteBooks();
+    switch (result) {
+      case DbOk(:final value):
+        favoriteBooks = value;
+        loadError = null;
+      case DbFailure(:final reason):
+        loadError = reason;
     }
   }
 
   @action
   Future<void> getRecentlyReadBooks() async {
-    try {
-      recentlyReadBooks = await DatabaseService.getRecentlyReadBooks();
-    } catch (e) {
-      // Handle error
+    final result = await DatabaseService.getRecentlyReadBooks();
+    switch (result) {
+      case DbOk(:final value):
+        recentlyReadBooks = value;
+        loadError = null;
+      case DbFailure(:final reason):
+        loadError = reason;
     }
   }
 
   @action
-  Future<bool> addBook(Book book) async {
-    try {
-      final success = await DatabaseService.addBook(book);
-      if (success) {
-        await getBooks();
-      }
-      return success;
-    } catch (e) {
-      return false;
-    }
+  Future<DbResult<void>> addBook(Book book) async {
+    final result = await DatabaseService.addBook(book);
+    if (result is! DbOk<void>) return result;
+    return _replaceBook(book.id);
   }
 
   @action
-  Future<bool> deleteBook(String id) async {
-    try {
-      final success = await DatabaseService.deleteBook(id);
-      if (success) {
-        await getBooks();
-        await getFavoriteBooks();
-        await getRecentlyReadBooks();
-      }
-      return success;
-    } catch (e) {
-      return false;
-    }
+  Future<DbResult<void>> deleteBook(String id) async {
+    final result = await DatabaseService.removeBook(id);
+    if (result is! DbOk<void>) return result;
+    runInAction(() {
+      books = _without(books, id);
+      favoriteBooks = _without(favoriteBooks, id);
+      recentlyReadBooks = _without(recentlyReadBooks, id);
+    });
+    return result;
   }
 
   @action
-  Future<bool> toggleFavorite(String id) async {
-    try {
-      final success = await DatabaseService.updateFavorite(id);
-      if (success) {
-        await getBooks();
-        await getFavoriteBooks();
-      }
-      return success;
-    } catch (e) {
-      return false;
-    }
+  Future<DbResult<void>> setFavorite(String id, bool favorite) async {
+    final result = await DatabaseService.setFavorite(id, favorite);
+    if (result is! DbOk<void>) return result;
+    return _replaceBook(id);
   }
 
   @action
-  Future<bool> updateLastRead(String id) async {
-    try {
-      final success = await DatabaseService.updateLastRead(id);
-      if (success) {
-        await getRecentlyReadBooks();
-      }
-      return success;
-    } catch (e) {
-      return false;
-    }
+  Future<DbResult<void>> toggleFavorite(String id) async {
+    final result = await DatabaseService.updateFavorite(id);
+    if (result is! DbOk<void>) return result;
+    return _replaceBook(id);
   }
 
   @action
-  Future<bool> updateLastReadLocator(String id, String locator) async {
-    try {
-      return await DatabaseService.updateLastReadLocator(id, locator);
-    } catch (e) {
-      return false;
-    }
-  }
-
-  @action
-  Future<bool> updateReadingProgress(
-    String id,
-    int currentPage,
-    double progressPercent,
+  Future<DbResult<void>> savePosition(
+    String bookId,
+    ReadingPosition position,
   ) async {
-    try {
-      final success = await DatabaseService.updateReadingProgress(
-        id,
-        currentPage,
-        progressPercent,
-      );
-      if (success) {
-        await getBooks();
-        await getRecentlyReadBooks();
-      }
-      return success;
-    } catch (e) {
-      return false;
-    }
+    final result = await DatabaseService.savePosition(bookId, position);
+    if (result is! DbOk<void>) return result;
+    return _replaceBook(bookId, moveToFront: true);
   }
 
   @action
-  Future<List<Book>> searchBooks(String query) async {
-    try {
-      return await DatabaseService.searchBooks(query);
-    } catch (e) {
-      return [];
-    }
+  Future<DbResult<void>> updateLastRead(String id) async {
+    final result = await DatabaseService.updateLastRead(id);
+    if (result is! DbOk<void>) return result;
+    return _replaceBook(id, moveToFront: true);
   }
+
+  @action
+  Future<DbResult<void>> updateLastReadLocator(
+    String id,
+    String locator,
+  ) async {
+    final result = await DatabaseService.updateLastReadLocator(id, locator);
+    if (result is! DbOk<void>) return result;
+    return _replaceBook(id);
+  }
+
+  @action
+  Future<DbResult<List<Book>>> searchBooks(String query) =>
+      DatabaseService.searchBooks(query);
 
   @action
   Future<void> refreshAll() async {
     await Future.wait([getBooks(), getFavoriteBooks(), getRecentlyReadBooks()]);
   }
+
+  /// Re-reads one book (a single SELECT by id) and swaps it into the lists.
+  /// The lists are assigned new values, never edited in place, because MobX
+  /// notifies on assignment. A failed re-read is returned, though the write
+  /// before it has already landed.
+  Future<DbResult<void>> _replaceBook(
+    String id, {
+    bool moveToFront = false,
+  }) async {
+    final result = await DatabaseService.getBook(id);
+    switch (result) {
+      case DbFailure(:final reason, :final cause):
+        return DbFailure(reason, cause);
+      case DbOk(value: final book):
+        runInAction(() {
+          books = _replaced(books, book);
+          favoriteBooks = book.isFavorite == 1
+              ? _replaced(favoriteBooks, book)
+              : _without(favoriteBooks, id);
+          recentlyReadBooks = _recentlyRead(book, moveToFront);
+        });
+        return const DbOk(null);
+    }
+  }
+
+  List<Book> _recentlyRead(Book book, bool moveToFront) {
+    final current = recentlyReadBooks;
+    if (moveToFront) {
+      return [
+        book,
+        ..._without(current, book.id),
+      ].take(_recentlyReadLimit).toList();
+    }
+    if (current.any((b) => b.id == book.id)) return _replaced(current, book);
+    if (book.lastRead == null) return current;
+    return [...current, book].take(_recentlyReadLimit).toList();
+  }
+
+  /// [list] with [book] in place of the one with its id, or at the end when
+  /// it is not there.
+  List<Book> _replaced(List<Book> list, Book book) {
+    final index = list.indexWhere((b) => b.id == book.id);
+    if (index < 0) return [...list, book];
+    return [...list]..[index] = book;
+  }
+
+  List<Book> _without(List<Book> list, String id) =>
+      list.where((b) => b.id != id).toList();
 }

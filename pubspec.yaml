@@ -33,6 +33,7 @@ dependencies:
   archive: ^4.7.1
   flutter_epub_viewer: ^2.2.1
   material_ui: ^1.12.0
+  crypto: 3.0.8
 
   # Used by lib/formats. Licences: xml and html MIT, charset Apache-2.0, crypto BSD-3-Clause.
   xml: 6.6.1

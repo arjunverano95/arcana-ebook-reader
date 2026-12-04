@@ -120,9 +120,9 @@ class $BooksTable extends Books with TableInfo<$BooksTable, Book> {
       GeneratedColumn<Uint8List>(
         'cover_image_data',
         aliasedName,
-        false,
+        true,
         type: DriftSqlType.blob,
-        requiredDuringInsert: true,
+        requiredDuringInsert: false,
       );
   static const VerificationMeta _totalPagesMeta = const VerificationMeta(
     'totalPages',
@@ -221,6 +221,28 @@ class $BooksTable extends Books with TableInfo<$BooksTable, Book> {
     type: DriftSqlType.int,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _contentHashMeta = const VerificationMeta(
+    'contentHash',
+  );
+  @override
+  late final GeneratedColumn<String> contentHash = GeneratedColumn<String>(
+    'content_hash',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _converterVersionMeta = const VerificationMeta(
+    'converterVersion',
+  );
+  @override
+  late final GeneratedColumn<int> converterVersion = GeneratedColumn<int>(
+    'converter_version',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -243,6 +265,8 @@ class $BooksTable extends Books with TableInfo<$BooksTable, Book> {
     publishDate,
     language,
     readingTime,
+    contentHash,
+    converterVersion,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -342,8 +366,6 @@ class $BooksTable extends Books with TableInfo<$BooksTable, Book> {
           _coverImageDataMeta,
         ),
       );
-    } else if (isInserting) {
-      context.missing(_coverImageDataMeta);
     }
     if (data.containsKey('total_pages')) {
       context.handle(
@@ -414,6 +436,24 @@ class $BooksTable extends Books with TableInfo<$BooksTable, Book> {
         ),
       );
     }
+    if (data.containsKey('content_hash')) {
+      context.handle(
+        _contentHashMeta,
+        contentHash.isAcceptableOrUnknown(
+          data['content_hash']!,
+          _contentHashMeta,
+        ),
+      );
+    }
+    if (data.containsKey('converter_version')) {
+      context.handle(
+        _converterVersionMeta,
+        converterVersion.isAcceptableOrUnknown(
+          data['converter_version']!,
+          _converterVersionMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -466,7 +506,7 @@ class $BooksTable extends Books with TableInfo<$BooksTable, Book> {
       coverImageData: attachedDatabase.typeMapping.read(
         DriftSqlType.blob,
         data['${effectivePrefix}cover_image_data'],
-      )!,
+      ),
       totalPages: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}total_pages'],
@@ -503,6 +543,14 @@ class $BooksTable extends Books with TableInfo<$BooksTable, Book> {
         DriftSqlType.int,
         data['${effectivePrefix}reading_time'],
       ),
+      contentHash: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}content_hash'],
+      ),
+      converterVersion: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}converter_version'],
+      ),
     );
   }
 
@@ -523,9 +571,12 @@ class Book extends DataClass implements Insertable<Book> {
   final String fileType;
   final int fileSize;
   final String lastReadLocator;
-  final Uint8List coverImageData;
+  final Uint8List? coverImageData;
   final int? totalPages;
   final int? currentPage;
+
+  /// Overall progress through the book as a fraction, 0.0 to 1.0 (not a
+  /// percentage, despite the name).
   final double? progressPercent;
   final String? description;
   final String? isbn;
@@ -533,6 +584,14 @@ class Book extends DataClass implements Insertable<Book> {
   final DateTime? publishDate;
   final String? language;
   final int? readingTime;
+
+  /// Lowercase hex SHA-256 of the whole file, the duplicate key. Unique, but
+  /// null is allowed (and repeatable) for a row whose file could not be read.
+  final String? contentHash;
+
+  /// The converter version that produced the stored file, null when the book
+  /// was not converted.
+  final int? converterVersion;
   const Book({
     required this.id,
     required this.title,
@@ -544,7 +603,7 @@ class Book extends DataClass implements Insertable<Book> {
     required this.fileType,
     required this.fileSize,
     required this.lastReadLocator,
-    required this.coverImageData,
+    this.coverImageData,
     this.totalPages,
     this.currentPage,
     this.progressPercent,
@@ -554,6 +613,8 @@ class Book extends DataClass implements Insertable<Book> {
     this.publishDate,
     this.language,
     this.readingTime,
+    this.contentHash,
+    this.converterVersion,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -570,7 +631,9 @@ class Book extends DataClass implements Insertable<Book> {
     map['file_type'] = Variable<String>(fileType);
     map['file_size'] = Variable<int>(fileSize);
     map['last_read_locator'] = Variable<String>(lastReadLocator);
-    map['cover_image_data'] = Variable<Uint8List>(coverImageData);
+    if (!nullToAbsent || coverImageData != null) {
+      map['cover_image_data'] = Variable<Uint8List>(coverImageData);
+    }
     if (!nullToAbsent || totalPages != null) {
       map['total_pages'] = Variable<int>(totalPages);
     }
@@ -598,6 +661,12 @@ class Book extends DataClass implements Insertable<Book> {
     if (!nullToAbsent || readingTime != null) {
       map['reading_time'] = Variable<int>(readingTime);
     }
+    if (!nullToAbsent || contentHash != null) {
+      map['content_hash'] = Variable<String>(contentHash);
+    }
+    if (!nullToAbsent || converterVersion != null) {
+      map['converter_version'] = Variable<int>(converterVersion);
+    }
     return map;
   }
 
@@ -615,7 +684,9 @@ class Book extends DataClass implements Insertable<Book> {
       fileType: Value(fileType),
       fileSize: Value(fileSize),
       lastReadLocator: Value(lastReadLocator),
-      coverImageData: Value(coverImageData),
+      coverImageData: coverImageData == null && nullToAbsent
+          ? const Value.absent()
+          : Value(coverImageData),
       totalPages: totalPages == null && nullToAbsent
           ? const Value.absent()
           : Value(totalPages),
@@ -641,6 +712,12 @@ class Book extends DataClass implements Insertable<Book> {
       readingTime: readingTime == null && nullToAbsent
           ? const Value.absent()
           : Value(readingTime),
+      contentHash: contentHash == null && nullToAbsent
+          ? const Value.absent()
+          : Value(contentHash),
+      converterVersion: converterVersion == null && nullToAbsent
+          ? const Value.absent()
+          : Value(converterVersion),
     );
   }
 
@@ -660,7 +737,7 @@ class Book extends DataClass implements Insertable<Book> {
       fileType: serializer.fromJson<String>(json['fileType']),
       fileSize: serializer.fromJson<int>(json['fileSize']),
       lastReadLocator: serializer.fromJson<String>(json['lastReadLocator']),
-      coverImageData: serializer.fromJson<Uint8List>(json['coverImageData']),
+      coverImageData: serializer.fromJson<Uint8List?>(json['coverImageData']),
       totalPages: serializer.fromJson<int?>(json['totalPages']),
       currentPage: serializer.fromJson<int?>(json['currentPage']),
       progressPercent: serializer.fromJson<double?>(json['progressPercent']),
@@ -670,6 +747,8 @@ class Book extends DataClass implements Insertable<Book> {
       publishDate: serializer.fromJson<DateTime?>(json['publishDate']),
       language: serializer.fromJson<String?>(json['language']),
       readingTime: serializer.fromJson<int?>(json['readingTime']),
+      contentHash: serializer.fromJson<String?>(json['contentHash']),
+      converterVersion: serializer.fromJson<int?>(json['converterVersion']),
     );
   }
   @override
@@ -686,7 +765,7 @@ class Book extends DataClass implements Insertable<Book> {
       'fileType': serializer.toJson<String>(fileType),
       'fileSize': serializer.toJson<int>(fileSize),
       'lastReadLocator': serializer.toJson<String>(lastReadLocator),
-      'coverImageData': serializer.toJson<Uint8List>(coverImageData),
+      'coverImageData': serializer.toJson<Uint8List?>(coverImageData),
       'totalPages': serializer.toJson<int?>(totalPages),
       'currentPage': serializer.toJson<int?>(currentPage),
       'progressPercent': serializer.toJson<double?>(progressPercent),
@@ -696,6 +775,8 @@ class Book extends DataClass implements Insertable<Book> {
       'publishDate': serializer.toJson<DateTime?>(publishDate),
       'language': serializer.toJson<String?>(language),
       'readingTime': serializer.toJson<int?>(readingTime),
+      'contentHash': serializer.toJson<String?>(contentHash),
+      'converterVersion': serializer.toJson<int?>(converterVersion),
     };
   }
 
@@ -710,7 +791,7 @@ class Book extends DataClass implements Insertable<Book> {
     String? fileType,
     int? fileSize,
     String? lastReadLocator,
-    Uint8List? coverImageData,
+    Value<Uint8List?> coverImageData = const Value.absent(),
     Value<int?> totalPages = const Value.absent(),
     Value<int?> currentPage = const Value.absent(),
     Value<double?> progressPercent = const Value.absent(),
@@ -720,6 +801,8 @@ class Book extends DataClass implements Insertable<Book> {
     Value<DateTime?> publishDate = const Value.absent(),
     Value<String?> language = const Value.absent(),
     Value<int?> readingTime = const Value.absent(),
+    Value<String?> contentHash = const Value.absent(),
+    Value<int?> converterVersion = const Value.absent(),
   }) => Book(
     id: id ?? this.id,
     title: title ?? this.title,
@@ -731,7 +814,9 @@ class Book extends DataClass implements Insertable<Book> {
     fileType: fileType ?? this.fileType,
     fileSize: fileSize ?? this.fileSize,
     lastReadLocator: lastReadLocator ?? this.lastReadLocator,
-    coverImageData: coverImageData ?? this.coverImageData,
+    coverImageData: coverImageData.present
+        ? coverImageData.value
+        : this.coverImageData,
     totalPages: totalPages.present ? totalPages.value : this.totalPages,
     currentPage: currentPage.present ? currentPage.value : this.currentPage,
     progressPercent: progressPercent.present
@@ -743,6 +828,10 @@ class Book extends DataClass implements Insertable<Book> {
     publishDate: publishDate.present ? publishDate.value : this.publishDate,
     language: language.present ? language.value : this.language,
     readingTime: readingTime.present ? readingTime.value : this.readingTime,
+    contentHash: contentHash.present ? contentHash.value : this.contentHash,
+    converterVersion: converterVersion.present
+        ? converterVersion.value
+        : this.converterVersion,
   );
   Book copyWithCompanion(BooksCompanion data) {
     return Book(
@@ -784,6 +873,12 @@ class Book extends DataClass implements Insertable<Book> {
       readingTime: data.readingTime.present
           ? data.readingTime.value
           : this.readingTime,
+      contentHash: data.contentHash.present
+          ? data.contentHash.value
+          : this.contentHash,
+      converterVersion: data.converterVersion.present
+          ? data.converterVersion.value
+          : this.converterVersion,
     );
   }
 
@@ -809,13 +904,15 @@ class Book extends DataClass implements Insertable<Book> {
           ..write('publisher: $publisher, ')
           ..write('publishDate: $publishDate, ')
           ..write('language: $language, ')
-          ..write('readingTime: $readingTime')
+          ..write('readingTime: $readingTime, ')
+          ..write('contentHash: $contentHash, ')
+          ..write('converterVersion: $converterVersion')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(
+  int get hashCode => Object.hashAll([
     id,
     title,
     author,
@@ -836,7 +933,9 @@ class Book extends DataClass implements Insertable<Book> {
     publishDate,
     language,
     readingTime,
-  );
+    contentHash,
+    converterVersion,
+  ]);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -863,7 +962,9 @@ class Book extends DataClass implements Insertable<Book> {
           other.publisher == this.publisher &&
           other.publishDate == this.publishDate &&
           other.language == this.language &&
-          other.readingTime == this.readingTime);
+          other.readingTime == this.readingTime &&
+          other.contentHash == this.contentHash &&
+          other.converterVersion == this.converterVersion);
 }
 
 class BooksCompanion extends UpdateCompanion<Book> {
@@ -877,7 +978,7 @@ class BooksCompanion extends UpdateCompanion<Book> {
   final Value<String> fileType;
   final Value<int> fileSize;
   final Value<String> lastReadLocator;
-  final Value<Uint8List> coverImageData;
+  final Value<Uint8List?> coverImageData;
   final Value<int?> totalPages;
   final Value<int?> currentPage;
   final Value<double?> progressPercent;
@@ -887,6 +988,8 @@ class BooksCompanion extends UpdateCompanion<Book> {
   final Value<DateTime?> publishDate;
   final Value<String?> language;
   final Value<int?> readingTime;
+  final Value<String?> contentHash;
+  final Value<int?> converterVersion;
   final Value<int> rowid;
   const BooksCompanion({
     this.id = const Value.absent(),
@@ -909,6 +1012,8 @@ class BooksCompanion extends UpdateCompanion<Book> {
     this.publishDate = const Value.absent(),
     this.language = const Value.absent(),
     this.readingTime = const Value.absent(),
+    this.contentHash = const Value.absent(),
+    this.converterVersion = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   BooksCompanion.insert({
@@ -922,7 +1027,7 @@ class BooksCompanion extends UpdateCompanion<Book> {
     required String fileType,
     required int fileSize,
     required String lastReadLocator,
-    required Uint8List coverImageData,
+    this.coverImageData = const Value.absent(),
     this.totalPages = const Value.absent(),
     this.currentPage = const Value.absent(),
     this.progressPercent = const Value.absent(),
@@ -932,6 +1037,8 @@ class BooksCompanion extends UpdateCompanion<Book> {
     this.publishDate = const Value.absent(),
     this.language = const Value.absent(),
     this.readingTime = const Value.absent(),
+    this.contentHash = const Value.absent(),
+    this.converterVersion = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        title = Value(title),
@@ -941,8 +1048,7 @@ class BooksCompanion extends UpdateCompanion<Book> {
        filePath = Value(filePath),
        fileType = Value(fileType),
        fileSize = Value(fileSize),
-       lastReadLocator = Value(lastReadLocator),
-       coverImageData = Value(coverImageData);
+       lastReadLocator = Value(lastReadLocator);
   static Insertable<Book> custom({
     Expression<String>? id,
     Expression<String>? title,
@@ -964,6 +1070,8 @@ class BooksCompanion extends UpdateCompanion<Book> {
     Expression<DateTime>? publishDate,
     Expression<String>? language,
     Expression<int>? readingTime,
+    Expression<String>? contentHash,
+    Expression<int>? converterVersion,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -987,6 +1095,8 @@ class BooksCompanion extends UpdateCompanion<Book> {
       if (publishDate != null) 'publish_date': publishDate,
       if (language != null) 'language': language,
       if (readingTime != null) 'reading_time': readingTime,
+      if (contentHash != null) 'content_hash': contentHash,
+      if (converterVersion != null) 'converter_version': converterVersion,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -1002,7 +1112,7 @@ class BooksCompanion extends UpdateCompanion<Book> {
     Value<String>? fileType,
     Value<int>? fileSize,
     Value<String>? lastReadLocator,
-    Value<Uint8List>? coverImageData,
+    Value<Uint8List?>? coverImageData,
     Value<int?>? totalPages,
     Value<int?>? currentPage,
     Value<double?>? progressPercent,
@@ -1012,6 +1122,8 @@ class BooksCompanion extends UpdateCompanion<Book> {
     Value<DateTime?>? publishDate,
     Value<String?>? language,
     Value<int?>? readingTime,
+    Value<String?>? contentHash,
+    Value<int?>? converterVersion,
     Value<int>? rowid,
   }) {
     return BooksCompanion(
@@ -1035,6 +1147,8 @@ class BooksCompanion extends UpdateCompanion<Book> {
       publishDate: publishDate ?? this.publishDate,
       language: language ?? this.language,
       readingTime: readingTime ?? this.readingTime,
+      contentHash: contentHash ?? this.contentHash,
+      converterVersion: converterVersion ?? this.converterVersion,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -1102,6 +1216,12 @@ class BooksCompanion extends UpdateCompanion<Book> {
     if (readingTime.present) {
       map['reading_time'] = Variable<int>(readingTime.value);
     }
+    if (contentHash.present) {
+      map['content_hash'] = Variable<String>(contentHash.value);
+    }
+    if (converterVersion.present) {
+      map['converter_version'] = Variable<int>(converterVersion.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -1131,6 +1251,8 @@ class BooksCompanion extends UpdateCompanion<Book> {
           ..write('publishDate: $publishDate, ')
           ..write('language: $language, ')
           ..write('readingTime: $readingTime, ')
+          ..write('contentHash: $contentHash, ')
+          ..write('converterVersion: $converterVersion, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -2515,6 +2637,10 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $BookmarksTable bookmarks = $BookmarksTable(this);
   late final $TagsTable tags = $TagsTable(this);
   late final $BookTagsTable bookTags = $BookTagsTable(this);
+  late final Index booksContentHash = Index(
+    'books_content_hash',
+    'CREATE UNIQUE INDEX books_content_hash ON books (content_hash)',
+  );
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -2525,6 +2651,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     bookmarks,
     tags,
     bookTags,
+    booksContentHash,
   ];
 }
 
@@ -2539,7 +2666,7 @@ typedef $$BooksTableCreateCompanionBuilder = BooksCompanion Function({
   required String fileType,
   required int fileSize,
   required String lastReadLocator,
-  required Uint8List coverImageData,
+  Value<Uint8List?> coverImageData,
   Value<int?> totalPages,
   Value<int?> currentPage,
   Value<double?> progressPercent,
@@ -2549,6 +2676,8 @@ typedef $$BooksTableCreateCompanionBuilder = BooksCompanion Function({
   Value<DateTime?> publishDate,
   Value<String?> language,
   Value<int?> readingTime,
+  Value<String?> contentHash,
+  Value<int?> converterVersion,
   Value<int> rowid,
 });
 typedef $$BooksTableUpdateCompanionBuilder = BooksCompanion Function({
@@ -2562,7 +2691,7 @@ typedef $$BooksTableUpdateCompanionBuilder = BooksCompanion Function({
   Value<String> fileType,
   Value<int> fileSize,
   Value<String> lastReadLocator,
-  Value<Uint8List> coverImageData,
+  Value<Uint8List?> coverImageData,
   Value<int?> totalPages,
   Value<int?> currentPage,
   Value<double?> progressPercent,
@@ -2572,6 +2701,8 @@ typedef $$BooksTableUpdateCompanionBuilder = BooksCompanion Function({
   Value<DateTime?> publishDate,
   Value<String?> language,
   Value<int?> readingTime,
+  Value<String?> contentHash,
+  Value<int?> converterVersion,
   Value<int> rowid,
 });
 
@@ -2742,6 +2873,16 @@ class $$BooksTableFilterComposer extends Composer<_$AppDatabase, $BooksTable> {
 
   ColumnFilters<int> get readingTime => $composableBuilder(
     column: $table.readingTime,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get contentHash => $composableBuilder(
+    column: $table.contentHash,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get converterVersion => $composableBuilder(
+    column: $table.converterVersion,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -2929,6 +3070,16 @@ class $$BooksTableOrderingComposer
     column: $table.readingTime,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get contentHash => $composableBuilder(
+    column: $table.contentHash,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get converterVersion => $composableBuilder(
+    column: $table.converterVersion,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$BooksTableAnnotationComposer
@@ -3015,6 +3166,16 @@ class $$BooksTableAnnotationComposer
 
   GeneratedColumn<int> get readingTime => $composableBuilder(
     column: $table.readingTime,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get contentHash => $composableBuilder(
+    column: $table.contentHash,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get converterVersion => $composableBuilder(
+    column: $table.converterVersion,
     builder: (column) => column,
   );
 
@@ -3136,7 +3297,7 @@ class $$BooksTableTableManager
                 Value<String> fileType = const Value.absent(),
                 Value<int> fileSize = const Value.absent(),
                 Value<String> lastReadLocator = const Value.absent(),
-                Value<Uint8List> coverImageData = const Value.absent(),
+                Value<Uint8List?> coverImageData = const Value.absent(),
                 Value<int?> totalPages = const Value.absent(),
                 Value<int?> currentPage = const Value.absent(),
                 Value<double?> progressPercent = const Value.absent(),
@@ -3146,6 +3307,8 @@ class $$BooksTableTableManager
                 Value<DateTime?> publishDate = const Value.absent(),
                 Value<String?> language = const Value.absent(),
                 Value<int?> readingTime = const Value.absent(),
+                Value<String?> contentHash = const Value.absent(),
+                Value<int?> converterVersion = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => BooksCompanion(
                 id: id,
@@ -3168,6 +3331,8 @@ class $$BooksTableTableManager
                 publishDate: publishDate,
                 language: language,
                 readingTime: readingTime,
+                contentHash: contentHash,
+                converterVersion: converterVersion,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -3182,7 +3347,7 @@ class $$BooksTableTableManager
                 required String fileType,
                 required int fileSize,
                 required String lastReadLocator,
-                required Uint8List coverImageData,
+                Value<Uint8List?> coverImageData = const Value.absent(),
                 Value<int?> totalPages = const Value.absent(),
                 Value<int?> currentPage = const Value.absent(),
                 Value<double?> progressPercent = const Value.absent(),
@@ -3192,6 +3357,8 @@ class $$BooksTableTableManager
                 Value<DateTime?> publishDate = const Value.absent(),
                 Value<String?> language = const Value.absent(),
                 Value<int?> readingTime = const Value.absent(),
+                Value<String?> contentHash = const Value.absent(),
+                Value<int?> converterVersion = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => BooksCompanion.insert(
                 id: id,
@@ -3214,6 +3381,8 @@ class $$BooksTableTableManager
                 publishDate: publishDate,
                 language: language,
                 readingTime: readingTime,
+                contentHash: contentHash,
+                converterVersion: converterVersion,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

@@ -14,8 +14,8 @@ description: A simple Ebook reader which supports the most common eBook formats 
 version: 1.0.0
 
 environment:
-  sdk: ">=3.8.0 <4.0.0"
-  flutter: ">=3.32.0"
+  sdk: ">=3.14.0 <4.0.0"
+  flutter: ">=3.50.1"
 
 dependencies:
   flutter:

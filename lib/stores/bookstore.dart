@@ -1,7 +1,6 @@
-import 'package:mobx/mobx.dart';
-
 import 'package:arcana_ebook_reader/models/Book.dart';
 import 'package:arcana_ebook_reader/services/database_service.dart';
+import 'package:mobx/mobx.dart';
 
 part 'bookstore.g.dart';
 

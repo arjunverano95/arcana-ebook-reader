@@ -1,12 +1,12 @@
 import 'dart:convert';
+import 'dart:developer' as developer;
 import 'dart:io';
-
-import 'package:flutter/material.dart';
-import 'package:flutter_epub_viewer/flutter_epub_viewer.dart';
 
 import 'package:arcana_ebook_reader/env.dart';
 import 'package:arcana_ebook_reader/models/Book.dart';
 import 'package:arcana_ebook_reader/services/database_service.dart';
+import 'package:flutter_epub_viewer/flutter_epub_viewer.dart';
+import 'package:material_ui/material_ui.dart';
 
 class EpubReaderScreen extends StatefulWidget {
   final Book book;
@@ -36,7 +36,7 @@ class _EpubReaderScreenState extends State<EpubReaderScreen> {
         // Extract CFI from the locator data
         initialCfi = locatorData['cfi'] ?? locatorData['href'];
       } catch (e) {
-        print('Error parsing last read locator: $e');
+        developer.log('Error parsing last read locator: $e');
       }
     }
   }
@@ -54,17 +54,17 @@ class _EpubReaderScreenState extends State<EpubReaderScreen> {
             snap: true,
           ),
           onChaptersLoaded: (chapters) {
-            print('Chapters loaded: ${chapters.length}');
+            developer.log('Chapters loaded: ${chapters.length}');
           },
           onEpubLoaded: () async {
-            print('EPUB loaded successfully');
+            developer.log('EPUB loaded successfully');
           },
           onRelocated: (location) {
             // Save the current location
             _saveCurrentLocation(location);
           },
           onTextSelected: (selection) {
-            print('Text selected');
+            developer.log('Text selected');
           },
         ),
       ),

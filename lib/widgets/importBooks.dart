@@ -2,47 +2,41 @@ import 'dart:convert';
 import 'dart:developer' as developer;
 import 'dart:io';
 
-import 'package:flutter/material.dart';
-
-import 'package:archive/archive.dart';
-import 'package:file_picker/file_picker.dart';
-import 'package:flutter_screenutil/flutter_screenutil.dart';
-import 'package:permission_handler/permission_handler.dart';
-import 'package:uuid/uuid.dart';
-
 import 'package:arcana_ebook_reader/env.dart';
 import 'package:arcana_ebook_reader/models/Book.dart';
 import 'package:arcana_ebook_reader/services/database_service.dart';
 import 'package:arcana_ebook_reader/util/customColors.dart';
 import 'package:arcana_ebook_reader/widgets/ebookReader.dart';
+import 'package:archive/archive.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:uuid/uuid.dart';
 
 Future<void> showImportDialog() async {
-  if (await Permission.storage.request().isGranted) {
-    var result = await FilePicker.platform.pickFiles(
-      allowMultiple: true,
-      type: FileType.custom,
-      allowedExtensions: ['epub'],
-    );
+  final files = await FilePicker.pickFiles(
+    type: FileType.custom,
+    allowedExtensions: ['epub'],
+  );
 
-    if (result!.files.isNotEmpty) {
-      if (result.files.length == 1) {
-        var file = result.files[0];
-        var toRead = await _importBook(
-          file,
-        ).whenComplete(() => env.bookstore.getBooks());
+  if (files.isEmpty) return;
 
-        if (toRead != null) {
-          var book = await DatabaseService.getBook(toRead);
-          if (book != null) readEbook(book);
-        }
-      } else {
-        await Future.wait(
-          result.files.map((file) async {
-            await _importBook(file);
-          }),
-        ).whenComplete(() => env.bookstore.getBooks());
-      }
+  if (files.length == 1) {
+    var file = files[0];
+    var toRead = await _importBook(
+      file,
+    ).whenComplete(() => env.bookstore.getBooks());
+
+    if (toRead != null) {
+      var book = await DatabaseService.getBook(toRead);
+      if (book != null) readEbook(book);
     }
+  } else {
+    await Future.wait(
+      files.map((file) async {
+        await _importBook(file);
+      }),
+    ).whenComplete(() => env.bookstore.getBooks());
   }
 }
 
@@ -355,18 +349,15 @@ class _ImportDialogContentState extends State<ImportDialogContent>
   Future<void> _handleFileImport(BuildContext context) async {
     Navigator.of(context).pop();
 
-    if (await Permission.storage.request().isGranted) {
-      var result = await FilePicker.platform.pickFiles(
-        allowMultiple: true,
-        type: FileType.custom,
-        allowedExtensions: ['epub'],
-      );
+    final files = await FilePicker.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: ['epub'],
+    );
 
-      if (result != null && result.files.isNotEmpty) {
-        // Show import progress dialog
-        if (context.mounted) {
-          _showImportProgress(context, result.files);
-        }
+    if (files.isNotEmpty) {
+      // Show import progress dialog
+      if (context.mounted) {
+        _showImportProgress(context, files);
       }
     }
   }
@@ -606,7 +597,7 @@ Future<EpubMetadata?> _extractEpubMetadata(String filePath) async {
 
 Future<String?> _importBook(PlatformFile file) async {
   String filePath = file.path ?? '';
-  int fileSize = file.size;
+  int fileSize = await file.length() ?? 0;
   String fileExt = file.extension ?? ''.toLowerCase();
 
   if (fileExt == "epub") {

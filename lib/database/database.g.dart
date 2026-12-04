@@ -2528,54 +2528,52 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   ];
 }
 
-typedef $$BooksTableCreateCompanionBuilder =
-    BooksCompanion Function({
-      required String id,
-      required String title,
-      required String author,
-      Value<DateTime?> lastRead,
-      required DateTime addedDate,
-      required int isFavorite,
-      required String filePath,
-      required String fileType,
-      required int fileSize,
-      required String lastReadLocator,
-      required Uint8List coverImageData,
-      Value<int?> totalPages,
-      Value<int?> currentPage,
-      Value<double?> progressPercent,
-      Value<String?> description,
-      Value<String?> isbn,
-      Value<String?> publisher,
-      Value<DateTime?> publishDate,
-      Value<String?> language,
-      Value<int?> readingTime,
-      Value<int> rowid,
-    });
-typedef $$BooksTableUpdateCompanionBuilder =
-    BooksCompanion Function({
-      Value<String> id,
-      Value<String> title,
-      Value<String> author,
-      Value<DateTime?> lastRead,
-      Value<DateTime> addedDate,
-      Value<int> isFavorite,
-      Value<String> filePath,
-      Value<String> fileType,
-      Value<int> fileSize,
-      Value<String> lastReadLocator,
-      Value<Uint8List> coverImageData,
-      Value<int?> totalPages,
-      Value<int?> currentPage,
-      Value<double?> progressPercent,
-      Value<String?> description,
-      Value<String?> isbn,
-      Value<String?> publisher,
-      Value<DateTime?> publishDate,
-      Value<String?> language,
-      Value<int?> readingTime,
-      Value<int> rowid,
-    });
+typedef $$BooksTableCreateCompanionBuilder = BooksCompanion Function({
+  required String id,
+  required String title,
+  required String author,
+  Value<DateTime?> lastRead,
+  required DateTime addedDate,
+  required int isFavorite,
+  required String filePath,
+  required String fileType,
+  required int fileSize,
+  required String lastReadLocator,
+  required Uint8List coverImageData,
+  Value<int?> totalPages,
+  Value<int?> currentPage,
+  Value<double?> progressPercent,
+  Value<String?> description,
+  Value<String?> isbn,
+  Value<String?> publisher,
+  Value<DateTime?> publishDate,
+  Value<String?> language,
+  Value<int?> readingTime,
+  Value<int> rowid,
+});
+typedef $$BooksTableUpdateCompanionBuilder = BooksCompanion Function({
+  Value<String> id,
+  Value<String> title,
+  Value<String> author,
+  Value<DateTime?> lastRead,
+  Value<DateTime> addedDate,
+  Value<int> isFavorite,
+  Value<String> filePath,
+  Value<String> fileType,
+  Value<int> fileSize,
+  Value<String> lastReadLocator,
+  Value<Uint8List> coverImageData,
+  Value<int?> totalPages,
+  Value<int?> currentPage,
+  Value<double?> progressPercent,
+  Value<String?> description,
+  Value<String?> isbn,
+  Value<String?> publisher,
+  Value<DateTime?> publishDate,
+  Value<String?> language,
+  Value<int?> readingTime,
+  Value<int> rowid,
+});
 
 final class $$BooksTableReferences
     extends BaseReferences<_$AppDatabase, $BooksTable, Book> {
@@ -2584,7 +2582,7 @@ final class $$BooksTableReferences
   static MultiTypedResultKey<$ReadingSessionsTable, List<ReadingSession>>
   _readingSessionsRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
     db.readingSessions,
-    aliasName: $_aliasNameGenerator(db.books.id, db.readingSessions.bookId),
+    aliasName: 'books__id__reading_sessions__book_id',
   );
 
   $$ReadingSessionsTableProcessedTableManager get readingSessionsRefs {
@@ -2604,7 +2602,7 @@ final class $$BooksTableReferences
   static MultiTypedResultKey<$BookmarksTable, List<Bookmark>>
   _bookmarksRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
     db.bookmarks,
-    aliasName: $_aliasNameGenerator(db.books.id, db.bookmarks.bookId),
+    aliasName: 'books__id__bookmarks__book_id',
   );
 
   $$BookmarksTableProcessedTableManager get bookmarksRefs {
@@ -2623,7 +2621,7 @@ final class $$BooksTableReferences
     _$AppDatabase db,
   ) => MultiTypedResultKey.fromTable(
     db.bookTags,
-    aliasName: $_aliasNameGenerator(db.books.id, db.bookTags.bookId),
+    aliasName: 'books__id__book_tags__book_id',
   );
 
   $$BookTagsTableProcessedTableManager get bookTagsRefs {
@@ -3220,8 +3218,10 @@ class $$BooksTableTableManager
               ),
           withReferenceMapper: (p0) => p0
               .map(
-                (e) =>
-                    (e.readTable(table), $$BooksTableReferences(db, table, e)),
+                (e) => (
+                  e.readTable<$BooksTable, Book>(table),
+                  $$BooksTableReferences(db, table, e),
+                ),
               )
               .toList(),
           prefetchHooksCallback:
@@ -3241,10 +3241,11 @@ class $$BooksTableTableManager
                   getPrefetchedDataCallback: (items) async {
                     return [
                       if (readingSessionsRefs)
-                        await $_getPrefetchedData<
+                        await $_getPrefetchedDataByColumns<
                           Book,
                           $BooksTable,
-                          ReadingSession
+                          ReadingSession,
+                          $ReadingSessionsTable
                         >(
                           currentTable: table,
                           referencedTable: $$BooksTableReferences
@@ -3255,14 +3256,17 @@ class $$BooksTableTableManager
                                 table,
                                 p0,
                               ).readingSessionsRefs,
-                          referencedItemsForCurrentItem:
-                              (item, referencedItems) => referencedItems.where(
-                                (e) => e.bookId == item.id,
-                              ),
+                          currentColumn: 'id',
+                          referencedColumn: 'book_id',
                           typedResults: items,
                         ),
                       if (bookmarksRefs)
-                        await $_getPrefetchedData<Book, $BooksTable, Bookmark>(
+                        await $_getPrefetchedDataByColumns<
+                          Book,
+                          $BooksTable,
+                          Bookmark,
+                          $BookmarksTable
+                        >(
                           currentTable: table,
                           referencedTable: $$BooksTableReferences
                               ._bookmarksRefsTable(db),
@@ -3272,14 +3276,17 @@ class $$BooksTableTableManager
                                 table,
                                 p0,
                               ).bookmarksRefs,
-                          referencedItemsForCurrentItem:
-                              (item, referencedItems) => referencedItems.where(
-                                (e) => e.bookId == item.id,
-                              ),
+                          currentColumn: 'id',
+                          referencedColumn: 'book_id',
                           typedResults: items,
                         ),
                       if (bookTagsRefs)
-                        await $_getPrefetchedData<Book, $BooksTable, BookTag>(
+                        await $_getPrefetchedDataByColumns<
+                          Book,
+                          $BooksTable,
+                          BookTag,
+                          $BookTagsTable
+                        >(
                           currentTable: table,
                           referencedTable: $$BooksTableReferences
                               ._bookTagsRefsTable(db),
@@ -3289,10 +3296,8 @@ class $$BooksTableTableManager
                                 table,
                                 p0,
                               ).bookTagsRefs,
-                          referencedItemsForCurrentItem:
-                              (item, referencedItems) => referencedItems.where(
-                                (e) => e.bookId == item.id,
-                              ),
+                          currentColumn: 'id',
+                          referencedColumn: 'book_id',
                           typedResults: items,
                         ),
                     ];
@@ -3351,9 +3356,8 @@ final class $$ReadingSessionsTableReferences
     super.$_typedResult,
   );
 
-  static $BooksTable _bookIdTable(_$AppDatabase db) => db.books.createAlias(
-    $_aliasNameGenerator(db.readingSessions.bookId, db.books.id),
-  );
+  static $BooksTable _bookIdTable(_$AppDatabase db) =>
+      db.books.createAlias('reading_sessions__book_id__books__id');
 
   $$BooksTableProcessedTableManager get bookId {
     final $_column = $_itemColumn<String>('book_id')!;
@@ -3616,7 +3620,7 @@ class $$ReadingSessionsTableTableManager
           withReferenceMapper: (p0) => p0
               .map(
                 (e) => (
-                  e.readTable(table),
+                  e.readTable<$ReadingSessionsTable, ReadingSession>(table),
                   $$ReadingSessionsTableReferences(db, table, e),
                 ),
               )
@@ -3642,19 +3646,15 @@ class $$ReadingSessionsTableTableManager
                     >
                   >(state) {
                     if (bookId) {
-                      state =
-                          state.withJoin(
-                                currentTable: table,
-                                currentColumn: table.bookId,
-                                referencedTable:
-                                    $$ReadingSessionsTableReferences
-                                        ._bookIdTable(db),
-                                referencedColumn:
-                                    $$ReadingSessionsTableReferences
-                                        ._bookIdTable(db)
-                                        .id,
-                              )
-                              as T;
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.bookId,
+                        referencedTable: $$ReadingSessionsTableReferences
+                            ._bookIdTable(db),
+                        referencedColumn: $$ReadingSessionsTableReferences
+                            ._bookIdTable(db)
+                            .id,
+                      ) as T;
                     }
 
                     return state;
@@ -3682,34 +3682,31 @@ typedef $$ReadingSessionsTableProcessedTableManager =
       ReadingSession,
       PrefetchHooks Function({bool bookId})
     >;
-typedef $$BookmarksTableCreateCompanionBuilder =
-    BookmarksCompanion Function({
-      Value<int> id,
-      required String bookId,
-      required String title,
-      required String locator,
-      required DateTime createdAt,
-      Value<String?> notes,
-      Value<int?> pageNumber,
-    });
-typedef $$BookmarksTableUpdateCompanionBuilder =
-    BookmarksCompanion Function({
-      Value<int> id,
-      Value<String> bookId,
-      Value<String> title,
-      Value<String> locator,
-      Value<DateTime> createdAt,
-      Value<String?> notes,
-      Value<int?> pageNumber,
-    });
+typedef $$BookmarksTableCreateCompanionBuilder = BookmarksCompanion Function({
+  Value<int> id,
+  required String bookId,
+  required String title,
+  required String locator,
+  required DateTime createdAt,
+  Value<String?> notes,
+  Value<int?> pageNumber,
+});
+typedef $$BookmarksTableUpdateCompanionBuilder = BookmarksCompanion Function({
+  Value<int> id,
+  Value<String> bookId,
+  Value<String> title,
+  Value<String> locator,
+  Value<DateTime> createdAt,
+  Value<String?> notes,
+  Value<int?> pageNumber,
+});
 
 final class $$BookmarksTableReferences
     extends BaseReferences<_$AppDatabase, $BookmarksTable, Bookmark> {
   $$BookmarksTableReferences(super.$_db, super.$_table, super.$_typedResult);
 
-  static $BooksTable _bookIdTable(_$AppDatabase db) => db.books.createAlias(
-    $_aliasNameGenerator(db.bookmarks.bookId, db.books.id),
-  );
+  static $BooksTable _bookIdTable(_$AppDatabase db) =>
+      db.books.createAlias('bookmarks__book_id__books__id');
 
   $$BooksTableProcessedTableManager get bookId {
     final $_column = $_itemColumn<String>('book_id')!;
@@ -3970,7 +3967,7 @@ class $$BookmarksTableTableManager
           withReferenceMapper: (p0) => p0
               .map(
                 (e) => (
-                  e.readTable(table),
+                  e.readTable<$BookmarksTable, Bookmark>(table),
                   $$BookmarksTableReferences(db, table, e),
                 ),
               )
@@ -3996,17 +3993,15 @@ class $$BookmarksTableTableManager
                     >
                   >(state) {
                     if (bookId) {
-                      state =
-                          state.withJoin(
-                                currentTable: table,
-                                currentColumn: table.bookId,
-                                referencedTable: $$BookmarksTableReferences
-                                    ._bookIdTable(db),
-                                referencedColumn: $$BookmarksTableReferences
-                                    ._bookIdTable(db)
-                                    .id,
-                              )
-                              as T;
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.bookId,
+                        referencedTable: $$BookmarksTableReferences
+                            ._bookIdTable(db),
+                        referencedColumn: $$BookmarksTableReferences
+                            ._bookIdTable(db)
+                            .id,
+                      ) as T;
                     }
 
                     return state;
@@ -4034,18 +4029,16 @@ typedef $$BookmarksTableProcessedTableManager =
       Bookmark,
       PrefetchHooks Function({bool bookId})
     >;
-typedef $$TagsTableCreateCompanionBuilder =
-    TagsCompanion Function({
-      Value<int> id,
-      required String name,
-      Value<String?> color,
-    });
-typedef $$TagsTableUpdateCompanionBuilder =
-    TagsCompanion Function({
-      Value<int> id,
-      Value<String> name,
-      Value<String?> color,
-    });
+typedef $$TagsTableCreateCompanionBuilder = TagsCompanion Function({
+  Value<int> id,
+  required String name,
+  Value<String?> color,
+});
+typedef $$TagsTableUpdateCompanionBuilder = TagsCompanion Function({
+  Value<int> id,
+  Value<String> name,
+  Value<String?> color,
+});
 
 final class $$TagsTableReferences
     extends BaseReferences<_$AppDatabase, $TagsTable, Tag> {
@@ -4055,7 +4048,7 @@ final class $$TagsTableReferences
     _$AppDatabase db,
   ) => MultiTypedResultKey.fromTable(
     db.bookTags,
-    aliasName: $_aliasNameGenerator(db.tags.id, db.bookTags.tagId),
+    aliasName: 'tags__id__book_tags__tag_id',
   );
 
   $$BookTagsTableProcessedTableManager get bookTagsRefs {
@@ -4214,22 +4207,22 @@ class $$TagsTableTableManager
               $$TagsTableOrderingComposer($db: db, $table: table),
           createComputedFieldComposer: () =>
               $$TagsTableAnnotationComposer($db: db, $table: table),
-          updateCompanionCallback:
-              ({
-                Value<int> id = const Value.absent(),
-                Value<String> name = const Value.absent(),
-                Value<String?> color = const Value.absent(),
-              }) => TagsCompanion(id: id, name: name, color: color),
-          createCompanionCallback:
-              ({
-                Value<int> id = const Value.absent(),
-                required String name,
-                Value<String?> color = const Value.absent(),
-              }) => TagsCompanion.insert(id: id, name: name, color: color),
+          updateCompanionCallback: ({
+            Value<int> id = const Value.absent(),
+            Value<String> name = const Value.absent(),
+            Value<String?> color = const Value.absent(),
+          }) => TagsCompanion(id: id, name: name, color: color),
+          createCompanionCallback: ({
+            Value<int> id = const Value.absent(),
+            required String name,
+            Value<String?> color = const Value.absent(),
+          }) => TagsCompanion.insert(id: id, name: name, color: color),
           withReferenceMapper: (p0) => p0
               .map(
-                (e) =>
-                    (e.readTable(table), $$TagsTableReferences(db, table, e)),
+                (e) => (
+                  e.readTable<$TagsTable, Tag>(table),
+                  $$TagsTableReferences(db, table, e),
+                ),
               )
               .toList(),
           prefetchHooksCallback: ({bookTagsRefs = false}) {
@@ -4240,15 +4233,20 @@ class $$TagsTableTableManager
               getPrefetchedDataCallback: (items) async {
                 return [
                   if (bookTagsRefs)
-                    await $_getPrefetchedData<Tag, $TagsTable, BookTag>(
+                    await $_getPrefetchedDataByColumns<
+                      Tag,
+                      $TagsTable,
+                      BookTag,
+                      $BookTagsTable
+                    >(
                       currentTable: table,
                       referencedTable: $$TagsTableReferences._bookTagsRefsTable(
                         db,
                       ),
                       managerFromTypedResult: (p0) =>
                           $$TagsTableReferences(db, table, p0).bookTagsRefs,
-                      referencedItemsForCurrentItem: (item, referencedItems) =>
-                          referencedItems.where((e) => e.tagId == item.id),
+                      currentColumn: 'id',
+                      referencedColumn: 'tag_id',
                       typedResults: items,
                     ),
                 ];
@@ -4273,26 +4271,23 @@ typedef $$TagsTableProcessedTableManager =
       Tag,
       PrefetchHooks Function({bool bookTagsRefs})
     >;
-typedef $$BookTagsTableCreateCompanionBuilder =
-    BookTagsCompanion Function({
-      required String bookId,
-      required int tagId,
-      Value<int> rowid,
-    });
-typedef $$BookTagsTableUpdateCompanionBuilder =
-    BookTagsCompanion Function({
-      Value<String> bookId,
-      Value<int> tagId,
-      Value<int> rowid,
-    });
+typedef $$BookTagsTableCreateCompanionBuilder = BookTagsCompanion Function({
+  required String bookId,
+  required int tagId,
+  Value<int> rowid,
+});
+typedef $$BookTagsTableUpdateCompanionBuilder = BookTagsCompanion Function({
+  Value<String> bookId,
+  Value<int> tagId,
+  Value<int> rowid,
+});
 
 final class $$BookTagsTableReferences
     extends BaseReferences<_$AppDatabase, $BookTagsTable, BookTag> {
   $$BookTagsTableReferences(super.$_db, super.$_table, super.$_typedResult);
 
-  static $BooksTable _bookIdTable(_$AppDatabase db) => db.books.createAlias(
-    $_aliasNameGenerator(db.bookTags.bookId, db.books.id),
-  );
+  static $BooksTable _bookIdTable(_$AppDatabase db) =>
+      db.books.createAlias('book_tags__book_id__books__id');
 
   $$BooksTableProcessedTableManager get bookId {
     final $_column = $_itemColumn<String>('book_id')!;
@@ -4309,7 +4304,7 @@ final class $$BookTagsTableReferences
   }
 
   static $TagsTable _tagIdTable(_$AppDatabase db) =>
-      db.tags.createAlias($_aliasNameGenerator(db.bookTags.tagId, db.tags.id));
+      db.tags.createAlias('book_tags__tag_id__tags__id');
 
   $$TagsTableProcessedTableManager get tagId {
     final $_column = $_itemColumn<int>('tag_id')!;
@@ -4520,13 +4515,11 @@ class $$BookTagsTableTableManager
               $$BookTagsTableOrderingComposer($db: db, $table: table),
           createComputedFieldComposer: () =>
               $$BookTagsTableAnnotationComposer($db: db, $table: table),
-          updateCompanionCallback:
-              ({
-                Value<String> bookId = const Value.absent(),
-                Value<int> tagId = const Value.absent(),
-                Value<int> rowid = const Value.absent(),
-              }) =>
-                  BookTagsCompanion(bookId: bookId, tagId: tagId, rowid: rowid),
+          updateCompanionCallback: ({
+            Value<String> bookId = const Value.absent(),
+            Value<int> tagId = const Value.absent(),
+            Value<int> rowid = const Value.absent(),
+          }) => BookTagsCompanion(bookId: bookId, tagId: tagId, rowid: rowid),
           createCompanionCallback:
               ({
                 required String bookId,
@@ -4540,7 +4533,7 @@ class $$BookTagsTableTableManager
           withReferenceMapper: (p0) => p0
               .map(
                 (e) => (
-                  e.readTable(table),
+                  e.readTable<$BookTagsTable, BookTag>(table),
                   $$BookTagsTableReferences(db, table, e),
                 ),
               )
@@ -4566,30 +4559,28 @@ class $$BookTagsTableTableManager
                     >
                   >(state) {
                     if (bookId) {
-                      state =
-                          state.withJoin(
-                                currentTable: table,
-                                currentColumn: table.bookId,
-                                referencedTable: $$BookTagsTableReferences
-                                    ._bookIdTable(db),
-                                referencedColumn: $$BookTagsTableReferences
-                                    ._bookIdTable(db)
-                                    .id,
-                              )
-                              as T;
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.bookId,
+                        referencedTable: $$BookTagsTableReferences._bookIdTable(
+                          db,
+                        ),
+                        referencedColumn: $$BookTagsTableReferences
+                            ._bookIdTable(db)
+                            .id,
+                      ) as T;
                     }
                     if (tagId) {
-                      state =
-                          state.withJoin(
-                                currentTable: table,
-                                currentColumn: table.tagId,
-                                referencedTable: $$BookTagsTableReferences
-                                    ._tagIdTable(db),
-                                referencedColumn: $$BookTagsTableReferences
-                                    ._tagIdTable(db)
-                                    .id,
-                              )
-                              as T;
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.tagId,
+                        referencedTable: $$BookTagsTableReferences._tagIdTable(
+                          db,
+                        ),
+                        referencedColumn: $$BookTagsTableReferences
+                            ._tagIdTable(db)
+                            .id,
+                      ) as T;
                     }
 
                     return state;

@@ -1,4 +1,4 @@
-package com.example.arcana_ebook_reader
+package com.waicolle.arcanareader
 
 import io.flutter.embedding.android.FlutterActivity
 

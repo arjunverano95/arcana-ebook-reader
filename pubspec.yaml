@@ -11,46 +11,37 @@ description: A simple Ebook reader which supports the most common eBook formats 
 # In iOS, build-name is used as CFBundleShortVersionString while build-number used as CFBundleVersion.
 # Read more about iOS versioning at
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
-version: 1.0.0
+version: 1.0.0+1
 
 environment:
-  sdk: ">=3.8.0 <4.0.0"
-  flutter: ">=3.32.0"
+  sdk: ">=3.14.0 <4.0.0"
+  flutter: ">=3.50.1"
 
 dependencies:
   flutter:
     sdk: flutter
 
-  # The following adds the Cupertino Icons font to your application.
-  # Use with the CupertinoIcons class for iOS style icons.
-  cupertino_icons: ^1.0.8
-  shared_preferences: ^2.5.3
-  intl: ^0.20.2
-  http: ^1.4.0
-  drift: ^2.17.0
-  sqlite3_flutter_libs: ^0.5.20
-  path_provider: ^2.1.5
+  drift: ^2.35.4
+  path_provider: ^2.1.6
   path: ^1.9.0
-  permission_handler: ^12.0.1
   flutter_screenutil: ^5.9.3
-  mobx: ^2.5.0
-  flutter_mobx: ^2.3.0
-  uuid: ^4.5.1
+  mobx: ^2.7.0
+  flutter_mobx: ^2.4.0
+  uuid: ^4.6.0
   flutter_staggered_animations: ^1.1.1
-  file_picker: ^10.2.0
-  image: ^4.5.4
-  archive: ^4.0.7
-  flutter_epub_viewer: ^1.2.2
+  file_picker: ^13.4.1
+  archive: ^4.7.1
+  flutter_epub_viewer: ^2.2.1
+  material_ui: ^1.12.0
 
 dev_dependencies:
-  build_runner: ^2.5.4
+  build_runner: ">=2.16.2 <2.17.0"
   flutter_launcher_icons: ^0.14.4
-  flutter_native_splash: ^2.4.6
+  flutter_native_splash: ^2.4.8
   flutter_test:
     sdk: flutter
-  drift_dev: ^2.17.0
-  mobx_codegen: ^2.7.1
-  import_sorter: ^4.6.0
+  drift_dev: ^2.35.3
+  mobx_codegen: ">=2.7.8 <2.8.0"
 
   # The "flutter_lints" package below contains a set of recommended lints to
   # encourage good coding practices. The lint set provided by the package is
@@ -64,15 +55,18 @@ flutter_native_splash:
   color: "293D50"
   android: true
   ios: true
+  android_12:
+    image: "assets/images/arcana_ebook_reader_transparent.png"
+    color: "#293D50"
 
 flutter_launcher_icons:
   android: true
   ios: true
   image_path: "assets/images/arcana_ebook_reader_filled.png"
   remove_alpha_ios: true
-
-import_sorter:
-  comments: false
+  adaptive_icon_background: "#293D50"
+  adaptive_icon_foreground: "assets/images/arcana_ebook_reader_transparent.png"
+  min_sdk_android: 24
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec

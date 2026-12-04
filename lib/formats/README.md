@@ -1,6 +1,6 @@
 # lib/formats: the import converters
 
-Pure Dart (no Flutter import), about 5,100 lines. It lives in the app as `lib/formats/`. Its one public library is `formats.dart`, and everything under `src/` is private to it. `registry.dart` sits beside it and is exported from it.
+Pure Dart (no Flutter import), about 5,100 lines. It lives in the app as `lib/formats/`. Its one public library is `formats.dart`, and everything under `src/` is private to it. `registry.dart` sits beside it, and `formats.dart` exports only `convertedPathFor` and `converterVersion` from it.
 
 ## API
 
@@ -36,11 +36,13 @@ Everything else is an `ImportException(kind, message, {detected})`. The message 
 
 A message containing "unexpected" means a bug got through (an `Error` caught by the catch-all). The tests fail on it.
 
-Also exported: `prepareImportSync` (the same call without the isolate, for tests and tools), `detectFormat(File)` returning `(format, why)` without converting or applying the v1 set, `titleFromFileName`, and `convertedPathFor` with `converterVersion`.
+Also exported (the whole public set is these and the types above: `ImportException`, `ImportErrorKind`, `BookFormat`, `BookMetadata`, `ImportResult`, `NavPoint`, `ReaderKind`): `prepareImportSync` (the same call without the isolate, for tests and tools), `detectFormat(File)` returning `(format, why)` without converting or applying the v1 set, `titleFromFileName`, and `convertedPathFor` with `converterVersion`.
 
 `Books.fileType` stores `BookFormat.name` (`r.format.name`). The converted file is `<outDir>/<sha256>.v<converterVersion>.epub`, which is `convertedPathFor(sha256, converterVersion, booksDir: outDir.path)`.
 
 ## The registry (`registry.dart`)
+
+This section is for maintainers: the registry is internal to `lib/formats`, so none of its names are exported from `formats.dart` except `convertedPathFor` and `converterVersion`. Code inside the library and the tests import `registry.dart` directly.
 
 The registry maps each format id to its detector and its handler. `prepare.dart` looks the entry up from what the content sniffer found and calls the handler, so there is no per-format `switch` in it. The ids are internal to `prepareImport`: they key the v1 gate and the cut order, and no `ImportResult` carries one.
 

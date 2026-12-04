@@ -9,20 +9,7 @@
 /// ```
 library;
 
-export 'registry.dart'
-    show
-        FormatEntry,
-        FormatHandler,
-        FormatIds,
-        FormatInput,
-        HandlerResult,
-        convertedPathFor,
-        converterVersion,
-        ensureFormatEnabled,
-        entryForFormat,
-        formatRegistry,
-        isFormatEnabled,
-        v1Formats;
+export 'registry.dart' show convertedPathFor, converterVersion;
 export 'src/errors.dart' show ImportErrorKind, ImportException;
 export 'src/model.dart' show BookFormat, BookMetadata, ImportResult, NavPoint, ReaderKind;
 export 'src/prepare.dart' show detectFormat, prepareImport, prepareImportSync, titleFromFileName;

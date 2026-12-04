@@ -122,20 +122,7 @@ void main() {
           },
       };
       expect(shown, {
-        'registry.dart': {
-          'FormatEntry',
-          'FormatHandler',
-          'FormatIds',
-          'FormatInput',
-          'HandlerResult',
-          'convertedPathFor',
-          'converterVersion',
-          'ensureFormatEnabled',
-          'entryForFormat',
-          'formatRegistry',
-          'isFormatEnabled',
-          'v1Formats',
-        },
+        'registry.dart': {'convertedPathFor', 'converterVersion'},
         'src/errors.dart': {'ImportErrorKind', 'ImportException'},
         'src/model.dart': {'BookFormat', 'BookMetadata', 'ImportResult', 'NavPoint', 'ReaderKind'},
         'src/prepare.dart': {'detectFormat', 'prepareImport', 'prepareImportSync', 'titleFromFileName'},
@@ -145,6 +132,21 @@ void main() {
       expect(all, isNot(contains('formatId')));
       expect(all, isNot(contains('formatIdOf')));
       expect(all, isNot(contains('detect')));
+      // the registry is internal to prepareImport (DECISION-17): its ids, entries and v1 gate are not public
+      for (final internal in const [
+        'FormatEntry',
+        'FormatHandler',
+        'FormatIds',
+        'FormatInput',
+        'HandlerResult',
+        'ensureFormatEnabled',
+        'entryForFormat',
+        'formatRegistry',
+        'isFormatEnabled',
+        'v1Formats',
+      ]) {
+        expect(all, isNot(contains(internal)), reason: '$internal must stay inside lib/formats');
+      }
     });
     test('ImportResult carries no registry id and the library has no detect(File)', () {
       for (final f in files) {

@@ -316,6 +316,116 @@ void main() {
     });
   });
 
+  group('EPUB cover: cover-image, then meta cover, then the heuristic (R8)', () {
+    // Two different images, told apart by their bytes and their media types.
+    final png = Uint8List.fromList([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 1, 1, 1]);
+    final gif = Uint8List.fromList([...'GIF89a'.codeUnits, 2, 2, 2, 2]);
+
+    /// An EPUB whose manifest holds `one.png` (a PNG) and `two.gif` (a GIF)
+    /// under [oneItem] and [twoItem] (the `<item .../>` tags), with [meta]
+    /// extra `<metadata>` children, at OPF [version].
+    File coverEpub(String name, {String version = '3.0', required String oneItem, required String twoItem, String meta = ''}) {
+      final opf = '<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="$version" unique-identifier="id">'
+          '<metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">x</dc:identifier><dc:title>Covers</dc:title>'
+          '<dc:language>en</dc:language>$meta</metadata><manifest><item id="c" href="c.xhtml" media-type="application/xhtml+xml"/>'
+          '$oneItem$twoItem</manifest><spine><itemref idref="c"/></spine></package>';
+      return scratch('cover/$name.epub', zipBytes({
+        'mimetype': 'application/epub+zip'.codeUnits,
+        'META-INF/container.xml': '<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">'
+                '<rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>'
+            .codeUnits,
+        'OEBPS/content.opf': opf.codeUnits,
+        'OEBPS/c.xhtml': '<html xmlns="http://www.w3.org/1999/xhtml"><head><title>c</title></head><body><p>Hi</p></body></html>'.codeUnits,
+        'OEBPS/one.png': png,
+        'OEBPS/two.gif': gif,
+      }, stored: {
+        'mimetype'
+      }));
+    }
+
+    BookMetadata coverOf(File f) {
+      final r = imp(f, out: 'cover');
+      expect(r.format, BookFormat.epub);
+      expect(r.warnings, isEmpty);
+      return r.metadata;
+    }
+
+    void expectPng(BookMetadata m) {
+      expect(m.cover, png);
+      expect(m.coverMediaType, 'image/png');
+    }
+
+    void expectGif(BookMetadata m) {
+      expect(m.cover, gif);
+      expect(m.coverMediaType, 'image/gif');
+    }
+
+    String item(String id, String href, String type, {String props = ''}) =>
+        '<item id="$id" href="$href" media-type="$type"${props.isEmpty ? '' : ' properties="$props"'}/>';
+
+    test('EPUB 3: the manifest item with properties="cover-image", no meta cover', () {
+      final m = coverOf(coverEpub('v3',
+          oneItem: item('img-a', 'one.png', 'image/png'), twoItem: item('img-b', 'two.gif', 'image/gif', props: 'cover-image')));
+      expectGif(m);
+    });
+    test('EPUB 2: <meta name="cover"> names the item by id, no cover-image property', () {
+      final m = coverOf(coverEpub('v2',
+          version: '2.0',
+          meta: '<meta name="cover" content="img-b"/>',
+          oneItem: item('img-a', 'one.png', 'image/png'),
+          twoItem: item('img-b', 'two.gif', 'image/gif')));
+      expectGif(m);
+    });
+    test('both present and naming different images: cover-image wins', () {
+      final m = coverOf(coverEpub('both',
+          meta: '<meta name="cover" content="img-b"/>',
+          oneItem: item('img-a', 'one.png', 'image/png', props: 'cover-image'),
+          twoItem: item('img-b', 'two.gif', 'image/gif')));
+      expectPng(m);
+    });
+    test('the same two images with the roles swapped: the order is not the manifest order', () {
+      final m = coverOf(coverEpub('both-swapped',
+          meta: '<meta name="cover" content="img-a"/>',
+          oneItem: item('img-a', 'one.png', 'image/png'),
+          twoItem: item('img-b', 'two.gif', 'image/gif', props: 'cover-image')));
+      expectGif(m);
+    });
+    test('neither: an image item whose id says "cover" is the cover', () {
+      final m = coverOf(coverEpub('heuristic-id',
+          oneItem: item('img-a', 'one.png', 'image/png'), twoItem: item('cover-art', 'two.gif', 'image/gif')));
+      expectGif(m);
+    });
+    test('neither: an image item whose path says "cover" is the cover', () {
+      // the item with no hint comes first, so the pick is not simply "first image"
+      final m = coverOf(scratch(
+        'cover/heuristic-path.epub',
+        zipBytes({
+          'mimetype': 'application/epub+zip'.codeUnits,
+          'META-INF/container.xml': '<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">'
+                  '<rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>'
+              .codeUnits,
+          'OEBPS/content.opf': ('<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id">'
+                  '<metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">x</dc:identifier><dc:title>Covers</dc:title>'
+                  '<dc:language>en</dc:language></metadata><manifest><item id="c" href="c.xhtml" media-type="application/xhtml+xml"/>'
+                  '${item('img-a', 'one.png', 'image/png')}${item('img-b', 'images/front-cover.gif', 'image/gif')}</manifest>'
+                  '<spine><itemref idref="c"/></spine></package>')
+              .codeUnits,
+          'OEBPS/c.xhtml': '<html xmlns="http://www.w3.org/1999/xhtml"><head><title>c</title></head><body><p>Hi</p></body></html>'.codeUnits,
+          'OEBPS/one.png': png,
+          'OEBPS/images/front-cover.gif': gif,
+        }, stored: {
+          'mimetype'
+        }),
+      ));
+      expectGif(m);
+    });
+    test('neither, and no image says "cover": there is no cover', () {
+      final m = coverOf(coverEpub('none', oneItem: item('img-a', 'one.png', 'image/png'), twoItem: item('img-b', 'two.gif', 'image/gif')));
+      expect(m.cover, isNull);
+      expect(m.coverMediaType, isNull);
+    });
+  });
+
   group('TXT: the Title:/Author:/Language: header scan (first 300 lines)', () {
     const body = 'First paragraph of the synthetic body. It has a few words in it.\n\nSecond paragraph, also short.\n';
     test('reads title, author and language from the top of the file', () {

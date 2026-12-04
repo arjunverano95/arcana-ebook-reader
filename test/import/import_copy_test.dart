@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:arcana_ebook_reader/database/db_result.dart';
 import 'package:arcana_ebook_reader/models/Book.dart';
 import 'package:arcana_ebook_reader/widgets/importBooks.dart';
 import 'package:archive/archive.dart';
@@ -105,7 +106,7 @@ void main() {
       booksDir: booksDir,
       addBook: (book) async {
         captured = book;
-        return true;
+        return const DbOk(null);
       },
     );
 
@@ -122,7 +123,7 @@ void main() {
     final id = await importBookFile(
       pickedFile(),
       booksDir: booksDir,
-      addBook: (book) async => false,
+      addBook: (book) async => const DbFailure(DbFailureReason.duplicate),
     );
 
     expect(id, isNull);

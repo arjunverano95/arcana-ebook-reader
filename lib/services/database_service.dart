@@ -1,16 +1,23 @@
 import 'dart:developer' as developer;
+import 'dart:io';
+import 'dart:typed_data';
 
+import 'package:arcana_ebook_reader/database/content_hash.dart';
 import 'package:arcana_ebook_reader/database/database.dart' as db;
+import 'package:arcana_ebook_reader/database/db_result.dart';
 import 'package:arcana_ebook_reader/models/Book.dart';
-import 'package:drift/drift.dart';
-import 'package:flutter/services.dart';
+import 'package:arcana_ebook_reader/reader/position/reading_position.dart';
+import 'package:drift/drift.dart' show Value;
 
+/// The app's database calls. Every call returns a [DbResult] carrying the
+/// reason when it fails, except [deleteBook], which keeps a bool for the
+/// callers that were written against it.
 class DatabaseService {
   static db.AppDatabase? _database;
   static db.AppDatabase get database => _database!;
 
-  static Future<void> initialize() async {
-    _database = db.AppDatabase();
+  static Future<void> initialize([db.AppDatabase? database]) async {
+    _database = database ?? db.AppDatabase();
     developer.log('Database initialized successfully', name: 'DatabaseService');
   }
 
@@ -19,344 +26,214 @@ class DatabaseService {
     developer.log('Database closed successfully', name: 'DatabaseService');
   }
 
-  // Cover image utilities
-  static Future<List<int>> getCoverImageData(String filePath) async {
-    var assetFile = await rootBundle.load('assets/images/no_cover.jpg');
-    var noCoverImage = assetFile.buffer.asUint8List(
-      assetFile.offsetInBytes,
-      assetFile.lengthInBytes,
-    );
-    try {
-      if (filePath.isEmpty) return noCoverImage;
-
-      // For now, return the default cover image
-      // In a future implementation, you could extract cover from EPUB using flutter_epub_viewer
-      // or implement a separate EPUB parser for metadata extraction
-      return noCoverImage;
-    } catch (ex) {
-      developer.log('Error getting cover image: $ex', name: 'DatabaseService');
-      return noCoverImage;
-    }
-  }
-
   // Book operations
-  static Future<bool> addBook(Book book) async {
-    try {
-      // Check for duplicates
-      if (book.title.isNotEmpty) {
-        final existingBooks = await searchBooks(book.title);
-        if (existingBooks.isNotEmpty) {
-          book = book.copyWith(
-            title: "${book.title}(${existingBooks.length + 1})",
-          );
-        }
-      }
 
-      final bookData = db.BooksCompanion.insert(
-        id: book.id,
-        title: book.title,
-        author: book.author,
-        lastRead: Value(book.lastRead),
-        addedDate: book.addedDate,
-        isFavorite: book.isFavorite,
-        filePath: book.filePath,
-        fileType: book.fileType,
-        fileSize: book.fileSize,
-        lastReadLocator: book.lastReadLocator,
-        coverImageData: Uint8List.fromList(book.coverImageData),
-        totalPages: Value(book.totalPages),
-        currentPage: Value(book.currentPage),
-        progressPercent: Value(book.progressPercent),
-        description: Value(book.description),
-        isbn: Value(book.isbn),
-        publisher: Value(book.publisher),
-        publishDate: Value(book.publishDate),
-        language: Value(book.language),
-        readingTime: Value(book.readingTime),
-      );
+  /// Adds [book]. A missing `contentHash` is computed from the file, so no row
+  /// lands unhashed. A second book with the same content fails with
+  /// [DbFailureReason.duplicate]; the title is stored as given.
+  static Future<DbResult<void>> addBook(Book book) async {
+    final contentHash =
+        book.contentHash ?? await contentHashOfFile(book.filePath);
+    final cover = book.coverImageData;
+    final bookData = db.BooksCompanion.insert(
+      id: book.id,
+      title: book.title,
+      author: book.author,
+      lastRead: Value(book.lastRead),
+      addedDate: book.addedDate,
+      isFavorite: book.isFavorite,
+      filePath: book.filePath,
+      fileType: book.fileType,
+      fileSize: book.fileSize,
+      lastReadLocator: book.lastReadLocator,
+      coverImageData: Value(
+        cover.isEmpty
+            ? null
+            : cover is Uint8List
+            ? cover
+            : Uint8List.fromList(cover),
+      ),
+      totalPages: Value(book.totalPages),
+      currentPage: Value(book.currentPage),
+      progressPercent: Value(book.progressPercent),
+      description: Value(book.description),
+      isbn: Value(book.isbn),
+      publisher: Value(book.publisher),
+      publishDate: Value(book.publishDate),
+      language: Value(book.language),
+      readingTime: Value(book.readingTime),
+      contentHash: Value(contentHash),
+      converterVersion: Value(book.converterVersion),
+    );
 
-      await database.insertBook(bookData);
-      developer.log(
-        'Book added successfully: ${book.title}',
-        name: 'DatabaseService',
-      );
-      return true;
-    } catch (ex) {
-      developer.log('Error adding book: $ex', name: 'DatabaseService');
-      return false;
+    final result = await database.insertBook(bookData);
+    if (result is DbFailure) {
+      developer.log('Error adding book: $result', name: 'DatabaseService');
+    }
+    return result;
+  }
+
+  /// Deletes the book's row, then its file. The file is removed after the
+  /// commit and on a best effort: the row is gone either way, so a missing or
+  /// undeletable file does not fail the result.
+  static Future<DbResult<void>> removeBook(String id) async {
+    final result = await database.deleteBook(id);
+    switch (result) {
+      case DbOk(:final value):
+        await _deleteFileQuietly(value.filePath);
+        return const DbOk(null);
+      case DbFailure(:final reason, :final cause):
+        developer.log('Error deleting book: $result', name: 'DatabaseService');
+        return DbFailure(reason, cause);
     }
   }
 
-  static Future<bool> deleteBook(String id) async {
-    try {
-      await database.deleteBook(id);
-      developer.log('Book deleted successfully: $id', name: 'DatabaseService');
-      return true;
-    } catch (ex) {
-      developer.log('Error deleting book: $ex', name: 'DatabaseService');
-      return false;
+  /// A bool over [removeBook], for callers typed against `Future<bool>`; the
+  /// store uses [removeBook].
+  static Future<bool> deleteBook(String id) async =>
+      (await removeBook(id)) is DbOk;
+
+  static Future<DbResult<Book>> getBook(String id) async {
+    final result = await guardDb(() => database.getBook(id));
+    return switch (result) {
+      DbOk(value: final row?) => DbOk(_convertToBook(row)),
+      DbOk() => const DbFailure(DbFailureReason.notFound),
+      DbFailure(:final reason, :final cause) => DbFailure(reason, cause),
+    };
+  }
+
+  static Future<DbResult<List<Book>>> getAllBooks() =>
+      _books(() => database.getAllBooks());
+
+  static Future<DbResult<List<Book>>> getFavoriteBooks() =>
+      _books(() => database.getFavoriteBooks());
+
+  static Future<DbResult<List<Book>>> getRecentlyReadBooks({int limit = 10}) =>
+      _books(() => database.getRecentlyReadBooks(limit: limit));
+
+  static Future<DbResult<void>> setFavorite(String id, bool favorite) =>
+      database.setFavorite(id, favorite);
+
+  /// Flips the book's favorite flag, writing only `isFavorite`.
+  static Future<DbResult<void>> updateFavorite(String id) async {
+    final book = await getBook(id);
+    switch (book) {
+      case DbOk(:final value):
+        return setFavorite(id, value.isFavorite != 1);
+      case DbFailure(:final reason, :final cause):
+        return DbFailure(reason, cause);
     }
   }
 
-  static Future<Book?> getBook(String id) async {
-    try {
-      final bookData = await database.getBook(id);
-      if (bookData != null) {
-        return _convertToBook(bookData);
-      }
-      return null;
-    } catch (ex) {
-      developer.log('Error getting book: $ex', name: 'DatabaseService');
-      return null;
-    }
-  }
-
-  static Future<List<Book>> getAllBooks() async {
-    try {
-      final booksData = await database.getAllBooks();
-      return booksData.map((bookData) => _convertToBook(bookData)).toList();
-    } catch (ex) {
-      developer.log('Error getting all books: $ex', name: 'DatabaseService');
-      return [];
-    }
-  }
-
-  static Future<List<Book>> getFavoriteBooks() async {
-    try {
-      final booksData = await database.getFavoriteBooks();
-      return booksData.map((bookData) => _convertToBook(bookData)).toList();
-    } catch (ex) {
-      developer.log(
-        'Error getting favorite books: $ex',
-        name: 'DatabaseService',
-      );
-      return [];
-    }
-  }
-
-  static Future<List<Book>> getRecentlyReadBooks({int limit = 10}) async {
-    try {
-      final booksData = await database.getRecentlyReadBooks(limit: limit);
-      return booksData.map((bookData) => _convertToBook(bookData)).toList();
-    } catch (ex) {
-      developer.log(
-        'Error getting recently read books: $ex',
-        name: 'DatabaseService',
-      );
-      return [];
-    }
-  }
-
-  static Future<bool> updateFavorite(String id) async {
-    try {
-      final book = await getBook(id);
-      if (book != null) {
-        final newFavoriteValue = book.isFavorite == 1 ? 0 : 1;
-        await database.updateBook(
-          db.BooksCompanion(id: Value(id), isFavorite: Value(newFavoriteValue)),
-        );
-        developer.log('Book favorite updated: $id', name: 'DatabaseService');
-        return true;
-      }
-      return false;
-    } catch (ex) {
-      developer.log('Error updating favorite: $ex', name: 'DatabaseService');
-      return false;
-    }
-  }
-
-  static Future<bool> updateLastRead(String id) async {
-    try {
-      await database.updateLastRead(id);
-      developer.log('Book last read updated: $id', name: 'DatabaseService');
-      return true;
-    } catch (ex) {
-      developer.log('Error updating last read: $ex', name: 'DatabaseService');
-      return false;
-    }
-  }
-
-  static Future<bool> updateLastReadLocator(String id, String locator) async {
-    try {
-      await database.updateLastReadLocator(id, locator);
-      developer.log('Book locator updated: $id', name: 'DatabaseService');
-      return true;
-    } catch (ex) {
-      developer.log('Error updating locator: $ex', name: 'DatabaseService');
-      return false;
-    }
-  }
-
-  static Future<bool> updateReadingProgress(
+  static Future<DbResult<void>> savePosition(
     String id,
-    int currentPage,
-    double progressPercent,
-  ) async {
-    try {
-      await database.updateReadingProgress(id, currentPage, progressPercent);
-      developer.log('Reading progress updated: $id', name: 'DatabaseService');
-      return true;
-    } catch (ex) {
-      developer.log(
-        'Error updating reading progress: $ex',
-        name: 'DatabaseService',
-      );
-      return false;
-    }
-  }
+    ReadingPosition position,
+  ) => database.savePosition(id, position);
+
+  static Future<DbResult<void>> updateLastRead(String id) =>
+      _writeOne(() => database.updateLastRead(id));
+
+  static Future<DbResult<void>> updateLastReadLocator(
+    String id,
+    String locator,
+  ) => _writeOne(() => database.updateLastReadLocator(id, locator));
 
   // Reading session operations
-  static Future<int> startReadingSession(String bookId) async {
-    try {
+  static Future<DbResult<int>> startReadingSession(String bookId) {
+    return guardDb(() {
       final session = db.ReadingSessionsCompanion.insert(
         bookId: bookId,
         startTime: DateTime.now(),
         pagesRead: 0,
         durationMinutes: 0,
       );
-      final sessionId = await database.insertReadingSession(session);
-      developer.log(
-        'Reading session started: $sessionId',
-        name: 'DatabaseService',
-      );
-      return sessionId;
-    } catch (ex) {
-      developer.log(
-        'Error starting reading session: $ex',
-        name: 'DatabaseService',
-      );
-      return -1;
-    }
+      return database.insertReadingSession(session);
+    });
   }
 
-  static Future<bool> endReadingSession(
+  static Future<DbResult<void>> endReadingSession(
     int sessionId,
     int pagesRead,
     int durationMinutes,
-  ) async {
-    try {
+  ) {
+    return guardDb(() async {
       await database.endReadingSession(
         sessionId,
         DateTime.now(),
         pagesRead,
         durationMinutes,
       );
-      developer.log(
-        'Reading session ended: $sessionId',
-        name: 'DatabaseService',
-      );
-      return true;
-    } catch (ex) {
-      developer.log(
-        'Error ending reading session: $ex',
-        name: 'DatabaseService',
-      );
-      return false;
-    }
+    });
   }
 
   // Bookmark operations
-  static Future<int> addBookmark(
-    String bookId,
-    String title,
-    String locator, {
+  static Future<DbResult<int>> addBookmark({
+    required String bookId,
+    required ReadingPosition position,
+    required String title,
     String? notes,
-    int? pageNumber,
-  }) async {
-    try {
-      final bookmark = db.BookmarksCompanion.insert(
-        bookId: bookId,
-        title: title,
-        locator: locator,
-        createdAt: DateTime.now(),
-        notes: Value(notes),
-        pageNumber: Value(pageNumber),
-      );
-      final bookmarkId = await database.insertBookmark(bookmark);
-      developer.log('Bookmark added: $bookmarkId', name: 'DatabaseService');
-      return bookmarkId;
-    } catch (ex) {
-      developer.log('Error adding bookmark: $ex', name: 'DatabaseService');
-      return -1;
-    }
-  }
+  }) => database.addBookmark(
+    bookId: bookId,
+    position: position,
+    title: title,
+    notes: notes,
+  );
 
-  static Future<List<Map<String, dynamic>>> getBookmarks(String bookId) async {
-    try {
-      final bookmarks = await database.getBookmarks(bookId);
-      return bookmarks
-          .map(
-            (bookmark) => {
-              'id': bookmark.id,
-              'bookId': bookmark.bookId,
-              'title': bookmark.title,
-              'locator': bookmark.locator,
-              'createdAt': bookmark.createdAt.toIso8601String(),
-              'notes': bookmark.notes,
-              'pageNumber': bookmark.pageNumber,
-            },
-          )
-          .toList();
-    } catch (ex) {
-      developer.log('Error getting bookmarks: $ex', name: 'DatabaseService');
-      return [];
-    }
-  }
+  static Future<DbResult<void>> removeBookmark(int bookmarkId) =>
+      database.removeBookmark(bookmarkId);
 
-  static Future<bool> deleteBookmark(int bookmarkId) async {
-    try {
-      await database.deleteBookmark(bookmarkId);
-      developer.log('Bookmark deleted: $bookmarkId', name: 'DatabaseService');
-      return true;
-    } catch (ex) {
-      developer.log('Error deleting bookmark: $ex', name: 'DatabaseService');
-      return false;
-    }
-  }
+  static Future<DbResult<List<db.Bookmark>>> bookmarksFor(String bookId) =>
+      guardDb(() => database.bookmarksFor(bookId));
+
+  static Future<DbResult<db.Bookmark?>> bookmarkAt(
+    String bookId,
+    ReadingPosition position,
+  ) => guardDb(() => database.bookmarkAt(bookId, position));
 
   // Search operations
-  static Future<List<Book>> searchBooks(String query) async {
-    try {
-      final booksData = await database.searchBooks(query);
-      return booksData.map((bookData) => _convertToBook(bookData)).toList();
-    } catch (ex) {
-      developer.log('Error searching books: $ex', name: 'DatabaseService');
-      return [];
-    }
-  }
+  static Future<DbResult<List<Book>>> searchBooks(String query) =>
+      _books(() => database.searchBooks(query));
 
   // Statistics
-  static Future<int> getTotalBooks() async {
-    try {
-      return await database.getTotalBooks();
-    } catch (ex) {
-      developer.log('Error getting total books: $ex', name: 'DatabaseService');
-      return 0;
-    }
+  static Future<DbResult<int>> getTotalBooks() =>
+      guardDb(() => database.getTotalBooks());
+
+  static Future<DbResult<int>> getTotalReadingTime() =>
+      guardDb(() => database.getTotalReadingTime());
+
+  static Future<DbResult<List<Book>>> getMostReadBooks({int limit = 10}) =>
+      _books(() => database.getMostReadBooks(limit: limit));
+
+  static Future<DbResult<List<Book>>> _books(
+    Future<List<db.Book>> Function() read,
+  ) async {
+    final result = await guardDb(read);
+    return switch (result) {
+      DbOk(:final value) => DbOk(value.map(_convertToBook).toList()),
+      DbFailure(:final reason, :final cause) => DbFailure(reason, cause),
+    };
   }
 
-  static Future<int> getTotalReadingTime() async {
-    try {
-      return await database.getTotalReadingTime();
-    } catch (ex) {
-      developer.log(
-        'Error getting total reading time: $ex',
-        name: 'DatabaseService',
-      );
-      return 0;
-    }
+  /// Runs a write aimed at one row; no row affected is
+  /// [DbFailureReason.notFound].
+  static Future<DbResult<void>> _writeOne(Future<int> Function() write) async {
+    final result = await guardDb(write);
+    return switch (result) {
+      DbOk(value: 0) => const DbFailure(DbFailureReason.notFound),
+      DbOk() => const DbOk(null),
+      DbFailure(:final reason, :final cause) => DbFailure(reason, cause),
+    };
   }
 
-  static Future<List<Book>> getMostReadBooks({int limit = 10}) async {
+  static Future<void> _deleteFileQuietly(String path) async {
     try {
-      final booksData = await database.getMostReadBooks(limit: limit);
-      return booksData.map((bookData) => _convertToBook(bookData)).toList();
-    } catch (ex) {
+      final file = File(path);
+      if (await file.exists()) await file.delete();
+    } catch (error) {
       developer.log(
-        'Error getting most read books: $ex',
+        'Could not delete the book file: $error',
         name: 'DatabaseService',
       );
-      return [];
     }
   }
 
@@ -373,7 +250,7 @@ class DatabaseService {
       fileType: bookData.fileType,
       fileSize: bookData.fileSize,
       lastReadLocator: bookData.lastReadLocator,
-      coverImageData: bookData.coverImageData.toList(),
+      coverImageData: bookData.coverImageData ?? const <int>[],
       totalPages: bookData.totalPages,
       currentPage: bookData.currentPage,
       progressPercent: bookData.progressPercent,
@@ -383,6 +260,8 @@ class DatabaseService {
       publishDate: bookData.publishDate,
       language: bookData.language,
       readingTime: bookData.readingTime,
+      contentHash: bookData.contentHash,
+      converterVersion: bookData.converterVersion,
     );
   }
 }

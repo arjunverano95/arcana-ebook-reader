@@ -11,6 +11,8 @@ import 'package:archive/archive.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 import 'package:uuid/uuid.dart';
 
 Future<void> showImportDialog() async {
@@ -26,6 +28,7 @@ Future<void> showImportDialog() async {
     var toRead = await _importBook(
       file,
     ).whenComplete(() => env.bookstore.getBooks());
+    await _clearPickerCache();
 
     if (toRead != null) {
       var book = await DatabaseService.getBook(toRead);
@@ -37,6 +40,7 @@ Future<void> showImportDialog() async {
         await _importBook(file);
       }),
     ).whenComplete(() => env.bookstore.getBooks());
+    await _clearPickerCache();
   }
 }
 
@@ -595,17 +599,58 @@ Future<EpubMetadata?> _extractEpubMetadata(String filePath) async {
   }
 }
 
+Future<Directory> _booksDirectory() async {
+  final support = await getApplicationSupportDirectory();
+  return Directory(p.join(support.path, 'books'));
+}
+
+@visibleForTesting
+Future<File> copyIntoLibrary(
+  String sourcePath,
+  String bookId,
+  String ext, {
+  required Directory booksDir,
+}) async {
+  await booksDir.create(recursive: true);
+  return File(sourcePath).copy(p.join(booksDir.path, '$bookId.$ext'));
+}
+
+Future<void> _clearPickerCache() async {
+  try {
+    await FilePicker.clearTemporaryFiles();
+  } catch (e) {
+    developer.log('Error clearing picker cache: $e');
+  }
+}
+
 Future<String?> _importBook(PlatformFile file) async {
-  String filePath = file.path ?? '';
+  return importBookFile(file, booksDir: await _booksDirectory());
+}
+
+@visibleForTesting
+Future<String?> importBookFile(
+  PlatformFile file, {
+  required Directory booksDir,
+  Future<bool> Function(Book book) addBook = DatabaseService.addBook,
+}) async {
   int fileSize = await file.length() ?? 0;
   String fileExt = file.extension ?? ''.toLowerCase();
 
   if (fileExt == "epub") {
+    File? copy;
     try {
-      // Extract metadata from EPUB
-      final metadata = await _extractEpubMetadata(filePath);
-
       String uKey = const Uuid().v1();
+
+      copy = await copyIntoLibrary(
+        file.path ?? '',
+        uKey,
+        fileExt,
+        booksDir: booksDir,
+      );
+      final copyPath = copy.path;
+
+      // Extract metadata from the library copy
+      final metadata = await _extractEpubMetadata(copyPath);
 
       Book newBook = Book(
         id: uKey,
@@ -614,13 +659,13 @@ Future<String?> _importBook(PlatformFile file) async {
         lastRead: null,
         addedDate: DateTime.now(),
         isFavorite: 0,
-        filePath: filePath,
+        filePath: copyPath,
         fileType: fileExt,
         fileSize: fileSize,
         lastReadLocator: '',
         coverImageData:
             metadata?.coverData ??
-            await DatabaseService.getCoverImageData(filePath),
+            await DatabaseService.getCoverImageData(copyPath),
         totalPages: null,
         currentPage: null,
         progressPercent: null,
@@ -632,12 +677,25 @@ Future<String?> _importBook(PlatformFile file) async {
         readingTime: null,
       );
 
-      await DatabaseService.addBook(newBook);
+      final added = await addBook(newBook);
+      if (!added) {
+        await _deleteIfExists(copy);
+        return null;
+      }
       return newBook.id;
     } catch (e) {
       developer.log('Error importing EPUB: $e');
+      if (copy != null) await _deleteIfExists(copy);
       return null;
     }
   }
   return null;
+}
+
+Future<void> _deleteIfExists(File file) async {
+  try {
+    if (await file.exists()) await file.delete();
+  } catch (e) {
+    developer.log('Error removing unused book copy: $e');
+  }
 }

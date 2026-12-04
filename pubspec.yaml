@@ -50,6 +50,10 @@ dev_dependencies:
   # rules and activating additional ones.
   flutter_lints: ^6.0.0
 
+dependency_overrides:
+  flutter_epub_viewer:
+    path: third_party/flutter_epub_viewer
+
 flutter_native_splash:
   image: "assets/images/arcana_ebook_reader_transparent.png"
   color: "293D50"

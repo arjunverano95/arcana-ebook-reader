@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+
 class Book {
   final String id;
   final String title;
@@ -9,6 +11,8 @@ class Book {
   final String fileType;
   final int fileSize;
   final String lastReadLocator;
+
+  /// The cover image bytes. Empty means the book has no cover.
   final List<int> coverImageData;
   final int? totalPages;
   final int? currentPage;
@@ -19,6 +23,8 @@ class Book {
   final DateTime? publishDate;
   final String? language;
   final int? readingTime;
+  final String? contentHash;
+  final int? converterVersion;
 
   Book({
     required this.id,
@@ -41,6 +47,8 @@ class Book {
     this.publishDate,
     this.language,
     this.readingTime,
+    this.contentHash,
+    this.converterVersion,
   });
 
   factory Book.fromData(Map<String, dynamic> data) {
@@ -68,11 +76,14 @@ class Book {
     );
   }
 
+  /// A copy with the given fields replaced. A nullable field takes a function
+  /// so it can be cleared: `copyWith(lastRead: () => null)` sets it to null,
+  /// while leaving it out keeps the current value.
   Book copyWith({
     String? id,
     String? title,
     String? author,
-    DateTime? lastRead,
+    DateTime? Function()? lastRead,
     DateTime? addedDate,
     int? isFavorite,
     String? filePath,
@@ -80,21 +91,23 @@ class Book {
     int? fileSize,
     String? lastReadLocator,
     List<int>? coverImageData,
-    int? totalPages,
-    int? currentPage,
-    double? progressPercent,
-    String? description,
-    String? isbn,
-    String? publisher,
-    DateTime? publishDate,
-    String? language,
-    int? readingTime,
+    int? Function()? totalPages,
+    int? Function()? currentPage,
+    double? Function()? progressPercent,
+    String? Function()? description,
+    String? Function()? isbn,
+    String? Function()? publisher,
+    DateTime? Function()? publishDate,
+    String? Function()? language,
+    int? Function()? readingTime,
+    String? Function()? contentHash,
+    int? Function()? converterVersion,
   }) {
     return Book(
       id: id ?? this.id,
       title: title ?? this.title,
       author: author ?? this.author,
-      lastRead: lastRead ?? this.lastRead,
+      lastRead: lastRead != null ? lastRead() : this.lastRead,
       addedDate: addedDate ?? this.addedDate,
       isFavorite: isFavorite ?? this.isFavorite,
       filePath: filePath ?? this.filePath,
@@ -102,21 +115,27 @@ class Book {
       fileSize: fileSize ?? this.fileSize,
       lastReadLocator: lastReadLocator ?? this.lastReadLocator,
       coverImageData: coverImageData ?? this.coverImageData,
-      totalPages: totalPages ?? this.totalPages,
-      currentPage: currentPage ?? this.currentPage,
-      progressPercent: progressPercent ?? this.progressPercent,
-      description: description ?? this.description,
-      isbn: isbn ?? this.isbn,
-      publisher: publisher ?? this.publisher,
-      publishDate: publishDate ?? this.publishDate,
-      language: language ?? this.language,
-      readingTime: readingTime ?? this.readingTime,
+      totalPages: totalPages != null ? totalPages() : this.totalPages,
+      currentPage: currentPage != null ? currentPage() : this.currentPage,
+      progressPercent: progressPercent != null
+          ? progressPercent()
+          : this.progressPercent,
+      description: description != null ? description() : this.description,
+      isbn: isbn != null ? isbn() : this.isbn,
+      publisher: publisher != null ? publisher() : this.publisher,
+      publishDate: publishDate != null ? publishDate() : this.publishDate,
+      language: language != null ? language() : this.language,
+      readingTime: readingTime != null ? readingTime() : this.readingTime,
+      contentHash: contentHash != null ? contentHash() : this.contentHash,
+      converterVersion: converterVersion != null
+          ? converterVersion()
+          : this.converterVersion,
     );
   }
 
   @override
   String toString() {
-    return 'Book(id: $id, title: $title, author: $author, lastRead: $lastRead, addedDate: $addedDate, isFavorite: $isFavorite, filePath: $filePath, fileType: $fileType, fileSize: $fileSize, lastReadLocator: $lastReadLocator, coverImageData: ${coverImageData.length} bytes, totalPages: $totalPages, currentPage: $currentPage, progressPercent: $progressPercent, description: $description, isbn: $isbn, publisher: $publisher, publishDate: $publishDate, language: $language, readingTime: $readingTime)';
+    return 'Book(id: $id, title: $title, author: $author, lastRead: $lastRead, addedDate: $addedDate, isFavorite: $isFavorite, filePath: $filePath, fileType: $fileType, fileSize: $fileSize, lastReadLocator: $lastReadLocator, coverImageData: ${coverImageData.length} bytes, totalPages: $totalPages, currentPage: $currentPage, progressPercent: $progressPercent, description: $description, isbn: $isbn, publisher: $publisher, publishDate: $publishDate, language: $language, readingTime: $readingTime, contentHash: $contentHash, converterVersion: $converterVersion)';
   }
 
   @override
@@ -133,7 +152,7 @@ class Book {
         other.fileType == fileType &&
         other.fileSize == fileSize &&
         other.lastReadLocator == lastReadLocator &&
-        other.coverImageData.length == coverImageData.length &&
+        listEquals(other.coverImageData, coverImageData) &&
         other.totalPages == totalPages &&
         other.currentPage == currentPage &&
         other.progressPercent == progressPercent &&
@@ -142,30 +161,36 @@ class Book {
         other.publisher == publisher &&
         other.publishDate == publishDate &&
         other.language == language &&
-        other.readingTime == readingTime;
+        other.readingTime == readingTime &&
+        other.contentHash == contentHash &&
+        other.converterVersion == converterVersion;
   }
 
   @override
   int get hashCode {
-    return id.hashCode ^
-        title.hashCode ^
-        author.hashCode ^
-        lastRead.hashCode ^
-        addedDate.hashCode ^
-        isFavorite.hashCode ^
-        filePath.hashCode ^
-        fileType.hashCode ^
-        fileSize.hashCode ^
-        lastReadLocator.hashCode ^
-        coverImageData.length.hashCode ^
-        totalPages.hashCode ^
-        currentPage.hashCode ^
-        progressPercent.hashCode ^
-        description.hashCode ^
-        isbn.hashCode ^
-        publisher.hashCode ^
-        publishDate.hashCode ^
-        language.hashCode ^
-        readingTime.hashCode;
+    return Object.hashAll([
+      id,
+      title,
+      author,
+      lastRead,
+      addedDate,
+      isFavorite,
+      filePath,
+      fileType,
+      fileSize,
+      lastReadLocator,
+      Object.hashAll(coverImageData),
+      totalPages,
+      currentPage,
+      progressPercent,
+      description,
+      isbn,
+      publisher,
+      publishDate,
+      language,
+      readingTime,
+      contentHash,
+      converterVersion,
+    ]);
   }
 }

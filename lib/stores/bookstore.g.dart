@@ -78,6 +78,24 @@ mixin _$Bookstore on BookstoreBase, Store {
     });
   }
 
+  late final _$loadErrorAtom = Atom(
+    name: 'BookstoreBase.loadError',
+    context: context,
+  );
+
+  @override
+  DbFailureReason? get loadError {
+    _$loadErrorAtom.reportRead();
+    return super.loadError;
+  }
+
+  @override
+  set loadError(DbFailureReason? value) {
+    _$loadErrorAtom.reportWrite(value, super.loadError, () {
+      super.loadError = value;
+    });
+  }
+
   late final _$getBooksAsyncAction = AsyncAction(
     'BookstoreBase.getBooks',
     context: context,
@@ -116,7 +134,7 @@ mixin _$Bookstore on BookstoreBase, Store {
   );
 
   @override
-  Future<bool> addBook(Book book) {
+  Future<DbResult<void>> addBook(Book book) {
     return _$addBookAsyncAction.run(() => super.addBook(book));
   }
 
@@ -126,8 +144,18 @@ mixin _$Bookstore on BookstoreBase, Store {
   );
 
   @override
-  Future<bool> deleteBook(String id) {
+  Future<DbResult<void>> deleteBook(String id) {
     return _$deleteBookAsyncAction.run(() => super.deleteBook(id));
+  }
+
+  late final _$setFavoriteAsyncAction = AsyncAction(
+    'BookstoreBase.setFavorite',
+    context: context,
+  );
+
+  @override
+  Future<DbResult<void>> setFavorite(String id, bool favorite) {
+    return _$setFavoriteAsyncAction.run(() => super.setFavorite(id, favorite));
   }
 
   late final _$toggleFavoriteAsyncAction = AsyncAction(
@@ -136,8 +164,20 @@ mixin _$Bookstore on BookstoreBase, Store {
   );
 
   @override
-  Future<bool> toggleFavorite(String id) {
+  Future<DbResult<void>> toggleFavorite(String id) {
     return _$toggleFavoriteAsyncAction.run(() => super.toggleFavorite(id));
+  }
+
+  late final _$savePositionAsyncAction = AsyncAction(
+    'BookstoreBase.savePosition',
+    context: context,
+  );
+
+  @override
+  Future<DbResult<void>> savePosition(String bookId, ReadingPosition position) {
+    return _$savePositionAsyncAction.run(
+      () => super.savePosition(bookId, position),
+    );
   }
 
   late final _$updateLastReadAsyncAction = AsyncAction(
@@ -146,7 +186,7 @@ mixin _$Bookstore on BookstoreBase, Store {
   );
 
   @override
-  Future<bool> updateLastRead(String id) {
+  Future<DbResult<void>> updateLastRead(String id) {
     return _$updateLastReadAsyncAction.run(() => super.updateLastRead(id));
   }
 
@@ -156,36 +196,10 @@ mixin _$Bookstore on BookstoreBase, Store {
   );
 
   @override
-  Future<bool> updateLastReadLocator(String id, String locator) {
+  Future<DbResult<void>> updateLastReadLocator(String id, String locator) {
     return _$updateLastReadLocatorAsyncAction.run(
       () => super.updateLastReadLocator(id, locator),
     );
-  }
-
-  late final _$updateReadingProgressAsyncAction = AsyncAction(
-    'BookstoreBase.updateReadingProgress',
-    context: context,
-  );
-
-  @override
-  Future<bool> updateReadingProgress(
-    String id,
-    int currentPage,
-    double progressPercent,
-  ) {
-    return _$updateReadingProgressAsyncAction.run(
-      () => super.updateReadingProgress(id, currentPage, progressPercent),
-    );
-  }
-
-  late final _$searchBooksAsyncAction = AsyncAction(
-    'BookstoreBase.searchBooks',
-    context: context,
-  );
-
-  @override
-  Future<List<Book>> searchBooks(String query) {
-    return _$searchBooksAsyncAction.run(() => super.searchBooks(query));
   }
 
   late final _$refreshAllAsyncAction = AsyncAction(
@@ -198,13 +212,31 @@ mixin _$Bookstore on BookstoreBase, Store {
     return _$refreshAllAsyncAction.run(() => super.refreshAll());
   }
 
+  late final _$BookstoreBaseActionController = ActionController(
+    name: 'BookstoreBase',
+    context: context,
+  );
+
+  @override
+  Future<DbResult<List<Book>>> searchBooks(String query) {
+    final _$actionInfo = _$BookstoreBaseActionController.startAction(
+      name: 'BookstoreBase.searchBooks',
+    );
+    try {
+      return super.searchBooks(query);
+    } finally {
+      _$BookstoreBaseActionController.endAction(_$actionInfo);
+    }
+  }
+
   @override
   String toString() {
     return '''
 books: ${books},
 favoriteBooks: ${favoriteBooks},
 recentlyReadBooks: ${recentlyReadBooks},
-isLoading: ${isLoading}
+isLoading: ${isLoading},
+loadError: ${loadError}
     ''';
   }
 }

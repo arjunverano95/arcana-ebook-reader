@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:developer' as developer;
 import 'dart:io';
 
+import 'package:arcana_ebook_reader/database/db_result.dart';
 import 'package:arcana_ebook_reader/env.dart';
 import 'package:arcana_ebook_reader/models/Book.dart';
 import 'package:arcana_ebook_reader/services/database_service.dart';
@@ -31,8 +32,9 @@ Future<void> showImportDialog() async {
     await _clearPickerCache();
 
     if (toRead != null) {
-      var book = await DatabaseService.getBook(toRead);
-      if (book != null) readEbook(book);
+      if (await DatabaseService.getBook(toRead) case DbOk(:final value)) {
+        readEbook(value);
+      }
     }
   } else {
     await Future.wait(
@@ -631,7 +633,7 @@ Future<String?> _importBook(PlatformFile file) async {
 Future<String?> importBookFile(
   PlatformFile file, {
   required Directory booksDir,
-  Future<bool> Function(Book book) addBook = DatabaseService.addBook,
+  Future<DbResult<void>> Function(Book book) addBook = DatabaseService.addBook,
 }) async {
   int fileSize = await file.length() ?? 0;
   String fileExt = file.extension ?? ''.toLowerCase();
@@ -663,9 +665,7 @@ Future<String?> importBookFile(
         fileType: fileExt,
         fileSize: fileSize,
         lastReadLocator: '',
-        coverImageData:
-            metadata?.coverData ??
-            await DatabaseService.getCoverImageData(copyPath),
+        coverImageData: metadata?.coverData ?? const <int>[],
         totalPages: null,
         currentPage: null,
         progressPercent: null,
@@ -678,7 +678,7 @@ Future<String?> importBookFile(
       );
 
       final added = await addBook(newBook);
-      if (!added) {
+      if (added is! DbOk) {
         await _deleteIfExists(copy);
         return null;
       }

@@ -1,5 +1,9 @@
 import 'dart:io';
 
+import 'package:arcana_ebook_reader/database/content_hash.dart';
+import 'package:arcana_ebook_reader/database/database.steps.dart';
+import 'package:arcana_ebook_reader/database/db_result.dart';
+import 'package:arcana_ebook_reader/reader/position/reading_position.dart';
 import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
 import 'package:path/path.dart' as p;
@@ -7,6 +11,7 @@ import 'package:path_provider/path_provider.dart';
 
 part 'database.g.dart';
 
+@TableIndex(name: 'books_content_hash', columns: {#contentHash}, unique: true)
 class Books extends Table {
   TextColumn get id => text()();
   TextColumn get title => text()();
@@ -18,9 +23,12 @@ class Books extends Table {
   TextColumn get fileType => text()();
   IntColumn get fileSize => integer()();
   TextColumn get lastReadLocator => text()();
-  BlobColumn get coverImageData => blob()();
+  BlobColumn get coverImageData => blob().nullable()();
   IntColumn get totalPages => integer().nullable()();
   IntColumn get currentPage => integer().nullable()();
+
+  /// Overall progress through the book as a fraction, 0.0 to 1.0 (not a
+  /// percentage, despite the name).
   RealColumn get progressPercent => real().nullable()();
   TextColumn get description => text().nullable()();
   TextColumn get isbn => text().nullable()();
@@ -28,6 +36,14 @@ class Books extends Table {
   DateTimeColumn get publishDate => dateTime().nullable()();
   TextColumn get language => text().nullable()();
   IntColumn get readingTime => integer().nullable()(); // in minutes
+
+  /// Lowercase hex SHA-256 of the whole file, the duplicate key. Unique, but
+  /// null is allowed (and repeatable) for a row whose file could not be read.
+  TextColumn get contentHash => text().nullable()();
+
+  /// The converter version that produced the stored file, null when the book
+  /// was not converted.
+  IntColumn get converterVersion => integer().nullable()();
 
   @override
   Set<Column> get primaryKey => {id};
@@ -67,14 +83,24 @@ class BookTags extends Table {
   Set<Column> get primaryKey => {bookId, tagId};
 }
 
+/// What [AppDatabase.deleteBook] removed, so the caller can delete the files
+/// after the commit.
+class DeletedBook {
+  const DeletedBook(this.filePath, this.contentHash, this.converterVersion);
+
+  final String filePath;
+  final String? contentHash;
+  final int? converterVersion;
+}
+
 @DriftDatabase(tables: [Books, ReadingSessions, Bookmarks, Tags, BookTags])
 class AppDatabase extends _$AppDatabase {
-  AppDatabase() : super(_openConnection());
+  AppDatabase([QueryExecutor? e]) : super(e ?? _openConnection());
 
   AppDatabase.forTesting(super.e);
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
 
   @override
   MigrationStrategy get migration {
@@ -82,10 +108,52 @@ class AppDatabase extends _$AppDatabase {
       onCreate: (Migrator m) async {
         await m.createAll();
       },
-      onUpgrade: (Migrator m, int from, int to) async {
-        // Handle future migrations here
+      onUpgrade: stepByStep(from1To2: _from1To2),
+      beforeOpen: (OpeningDetails details) async {
+        await customStatement('PRAGMA foreign_keys = ON');
       },
     );
+  }
+
+  /// Schema 1 → 2: adds `contentHash`, hashed from each row's file, and
+  /// `converterVersion`, and lets `coverImageData` be null. Every row and every
+  /// existing cover is kept.
+  ///
+  /// Not wrapped in a transaction: drift runs it before `beforeOpen` and
+  /// outside one, and `alterTable` can turn foreign keys off only outside one.
+  Future<void> _from1To2(Migrator m, Schema2 schema) async {
+    // Oldest first, so the oldest row of a duplicate set keeps the hash and
+    // every later row with the same hash gets null; the unique index then
+    // builds without dropping a row. A missing file also gets null.
+    final rows = await customSelect(
+      'SELECT id, file_path FROM books ORDER BY added_date, id',
+    ).get();
+    final hashById = <String, String>{};
+    final seen = <String>{};
+    for (final row in rows) {
+      final hash = await contentHashOfFile(row.read<String>('file_path'));
+      if (hash != null && seen.add(hash)) {
+        hashById[row.read<String>('id')] = hash;
+      }
+    }
+
+    // The rebuild adds both columns as null and drops NOT NULL from
+    // cover_image_data; existing cover blobs are copied across unchanged.
+    await m.alterTable(
+      TableMigration(
+        schema.books,
+        newColumns: [schema.books.contentHash, schema.books.converterVersion],
+      ),
+    );
+
+    for (final MapEntry(key: id, value: hash) in hashById.entries) {
+      await customStatement('UPDATE books SET content_hash = ? WHERE id = ?', [
+        hash,
+        id,
+      ]);
+    }
+
+    await m.createIndex(schema.booksContentHash);
   }
 
   // Book operations
@@ -109,34 +177,72 @@ class AppDatabase extends _$AppDatabase {
         (book) => book != null,
       );
 
-  Future<int> insertBook(BooksCompanion book) => into(books).insert(book);
+  /// Inserts [book]. A second row with the same `contentHash` fails with
+  /// [DbFailureReason.duplicate]; rows that only share a title both insert.
+  Future<DbResult<void>> insertBook(BooksCompanion book) => guardDb(() async {
+    await into(books).insert(book);
+  });
 
   Future<bool> updateBook(BooksCompanion book) => update(books).replace(book);
 
-  Future<int> deleteBook(String id) =>
-      (delete(books)..where((b) => b.id.equals(id))).go();
+  /// Deletes the book and every row that references it (bookmarks, reading
+  /// sessions, tag links) in one transaction. Deletes no files: the caller
+  /// does that with the returned paths once this has committed.
+  Future<DbResult<DeletedBook>> deleteBook(String id) async {
+    final result = await guardDb(
+      () => transaction(() async {
+        final book = await getBook(id);
+        if (book == null) return null;
+        await (delete(bookmarks)..where((b) => b.bookId.equals(id))).go();
+        await (delete(readingSessions)..where((s) => s.bookId.equals(id))).go();
+        await (delete(bookTags)..where((bt) => bt.bookId.equals(id))).go();
+        await (delete(books)..where((b) => b.id.equals(id))).go();
+        return DeletedBook(
+          book.filePath,
+          book.contentHash,
+          book.converterVersion,
+        );
+      }),
+    );
+    return switch (result) {
+      DbOk(value: final deleted?) => DbOk(deleted),
+      DbOk() => const DbFailure(DbFailureReason.notFound),
+      DbFailure(:final reason, :final cause) => DbFailure(reason, cause),
+    };
+  }
 
-  Future<int> toggleFavorite(String id) =>
-      (update(books)..where((b) => b.id.equals(id))).write(
-        BooksCompanion(isFavorite: const Value(1)),
-      );
+  /// Writes only `isFavorite` (1 or 0).
+  Future<DbResult<void>> setFavorite(String id, bool favorite) => _writeOne(
+    () => (update(books)..where((b) => b.id.equals(id))).write(
+      BooksCompanion(isFavorite: Value(favorite ? 1 : 0)),
+    ),
+  );
+
+  /// Saves where the reader is in one UPDATE: the encoded locator, the
+  /// overall fraction when the position has one, the page and page count for
+  /// a page position, and the last-read time.
+  Future<DbResult<void>> savePosition(
+    String id,
+    ReadingPosition position, {
+    DateTime? now,
+  }) => _writeOne(
+    () => (update(books)..where((b) => b.id.equals(id))).write(
+      BooksCompanion(
+        lastReadLocator: Value(position.encode()),
+        progressPercent: Value.absentIfNull(
+          position.totalProgression?.clamp(0.0, 1.0).toDouble(),
+        ),
+        currentPage: Value.absentIfNull(position.page),
+        totalPages: Value.absentIfNull(position.pageCount),
+        lastRead: Value(now ?? DateTime.now()),
+      ),
+    ),
+  );
 
   Future<int> updateLastRead(String id) =>
       (update(books)..where((b) => b.id.equals(id))).write(
         BooksCompanion(lastRead: Value(DateTime.now())),
       );
-
-  Future<int> updateReadingProgress(
-    String id,
-    int currentPage,
-    double progressPercent,
-  ) => (update(books)..where((b) => b.id.equals(id))).write(
-    BooksCompanion(
-      currentPage: Value(currentPage),
-      progressPercent: Value(progressPercent),
-      lastRead: Value(DateTime.now()),
-    ),
-  );
 
   Future<int> updateLastReadLocator(String id, String locator) =>
       (update(books)..where((b) => b.id.equals(id))).write(
@@ -172,36 +278,68 @@ class AppDatabase extends _$AppDatabase {
   );
 
   // Bookmark operations
-  Future<int> insertBookmark(BookmarksCompanion bookmark) =>
-      into(bookmarks).insert(bookmark);
 
-  Future<List<Bookmark>> getBookmarks(String bookId) =>
+  /// Adds a bookmark at [position] and returns its id. An unknown [bookId]
+  /// fails with [DbFailureReason.constraint].
+  Future<DbResult<int>> addBookmark({
+    required String bookId,
+    required ReadingPosition position,
+    required String title,
+    String? notes,
+    DateTime? createdAt,
+  }) => guardDb(
+    () => into(bookmarks).insert(
+      BookmarksCompanion.insert(
+        bookId: bookId,
+        title: title,
+        locator: position.encode(),
+        createdAt: createdAt ?? DateTime.now(),
+        notes: Value(notes),
+        pageNumber: Value(position.page),
+      ),
+    ),
+  );
+
+  Future<DbResult<void>> removeBookmark(int id) =>
+      _writeOne(() => (delete(bookmarks)..where((b) => b.id.equals(id))).go());
+
+  /// The book's bookmarks, newest first.
+  Future<List<Bookmark>> bookmarksFor(String bookId) =>
       (select(bookmarks)
             ..where((b) => b.bookId.equals(bookId))
-            ..orderBy([(b) => OrderingTerm.desc(b.createdAt)]))
+            ..orderBy([
+              (b) => OrderingTerm.desc(b.createdAt),
+              (b) => OrderingTerm.desc(b.id),
+            ]))
           .get();
 
-  Future<int> deleteBookmark(int bookmarkId) =>
-      (delete(bookmarks)..where((b) => b.id.equals(bookmarkId))).go();
-
-  Future<int> updateBookmark(int bookmarkId, BookmarksCompanion bookmark) =>
-      (update(bookmarks)..where((b) => b.id.equals(bookmarkId)))
-          .replace(bookmark)
-          .then((value) => 1); // Always return 1 for success
+  /// The bookmark at the same place as [position], or null. Compares places,
+  /// not stored strings, so a re-encoded position still matches.
+  Future<Bookmark?> bookmarkAt(String bookId, ReadingPosition position) async {
+    for (final bookmark in await bookmarksFor(bookId)) {
+      final place = ReadingPosition.decode(bookmark.locator);
+      if (place != null && place.samePlace(position)) return bookmark;
+    }
+    return null;
+  }
 
   // Tag operations
   Future<List<Tag>> getAllTags() => select(tags).get();
 
   Future<int> insertTag(TagsCompanion tag) => into(tags).insert(tag);
 
-  Future<int> deleteTag(int tagId) =>
-      (delete(tags)..where((t) => t.id.equals(tagId))).go();
+  /// Deletes the tag and its links to books in one transaction.
+  Future<int> deleteTag(int tagId) => transaction(() async {
+    await (delete(bookTags)..where((bt) => bt.tagId.equals(tagId))).go();
+    return (delete(tags)..where((t) => t.id.equals(tagId))).go();
+  });
 
-  Future<List<Tag>> getBookTags(String bookId) =>
-      (select(tags)
-            ..join([innerJoin(bookTags, bookTags.tagId.equalsExp(tags.id))]))
-          .get()
-          .then((result) => result.toList());
+  Future<List<Tag>> getBookTags(String bookId) {
+    final query = select(tags).join([
+      innerJoin(bookTags, bookTags.tagId.equalsExp(tags.id)),
+    ])..where(bookTags.bookId.equals(bookId));
+    return query.map((row) => row.readTable(tags)).get();
+  }
 
   Future<int> addTagToBook(String bookId, int tagId) => into(
     bookTags,
@@ -216,15 +354,19 @@ class AppDatabase extends _$AppDatabase {
     books,
   )..where((b) => b.title.contains(query) | b.author.contains(query))).get();
 
-  Future<List<Book>> getBooksByTag(int tagId) =>
-      (select(books)
-            ..join([innerJoin(bookTags, bookTags.bookId.equalsExp(books.id))]))
-          .get()
-          .then((result) => result.toList());
+  Future<List<Book>> getBooksByTag(int tagId) {
+    final query = select(books).join([
+      innerJoin(bookTags, bookTags.bookId.equalsExp(books.id)),
+    ])..where(bookTags.tagId.equals(tagId));
+    return query.map((row) => row.readTable(books)).get();
+  }
 
   // Statistics
-  Future<int> getTotalBooks() =>
-      (select(books)).get().then((books) => books.length);
+  Future<int> getTotalBooks() async {
+    final count = books.id.count();
+    final row = await (selectOnly(books)..addColumns([count])).getSingle();
+    return row.read(count) ?? 0;
+  }
 
   Future<int> getTotalReadingTime() =>
       (select(
@@ -242,6 +384,17 @@ class AppDatabase extends _$AppDatabase {
             ..orderBy([(b) => OrderingTerm.desc(b.readingTime)])
             ..limit(limit))
           .get();
+
+  /// Runs a write aimed at one row; no row affected is
+  /// [DbFailureReason.notFound].
+  Future<DbResult<void>> _writeOne(Future<int> Function() write) async {
+    final result = await guardDb(write);
+    return switch (result) {
+      DbOk(value: 0) => const DbFailure(DbFailureReason.notFound),
+      DbOk() => const DbOk(null),
+      DbFailure(:final reason, :final cause) => DbFailure(reason, cause),
+    };
+  }
 }
 
 LazyDatabase _openConnection() {

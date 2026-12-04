@@ -8,11 +8,10 @@ Pure Dart (no Flutter import), about 5,100 lines. It lives in the app as `lib/fo
 import 'package:arcana_ebook_reader/formats/formats.dart';
 
 final r = await prepareImport(File(path), outDir: Directory(appBooksDir)); // runs on its own isolate
-r.format        // BookFormat: epub pdf mobi7 kf8 palmDoc fb2 fb2Zip txt cbz (from content, never the extension)
-r.formatId      // the registry id: epub pdf txt kf8 mobi fb2 cbz (what Books.fileType stores)
+r.format        // BookFormat: epub pdf mobi7 kf8 palmDoc fb2 fb2Zip txt cbz (from content, never the extension); Books.fileType stores BookFormat.name
 r.converterVersion // int for a converted book, null for epub pdf cbz
 r.reader        // ReaderKind: epub pdf cbz, i.e. which reader opens readablePath
-r.readablePath  // the source itself (epub/pdf/cbz), or <outDir>/<sha256>.v<converterVersion>.epub when converted
+r.readablePath  // the source itself (epub/pdf/cbz), or <outDir>/<sha256>.v<converterVersion>.epub when converted (convertedPathFor)
 r.converted     // true for mobi7 kf8 palmDoc fb2 fb2Zip txt
 r.metadata      // title (never empty), authors, language, publisher, description, cover + coverMediaType, pageCount (pdf/cbz)
 r.sha256        // hex SHA-256 of the source bytes: the L7 duplicate key
@@ -37,11 +36,13 @@ Everything else is an `ImportException(kind, message, {detected})`. The message 
 
 A message containing "unexpected" means a bug got through (an `Error` caught by the catch-all). The tests fail on it.
 
-Also exported: `prepareImportSync` (the same call without the isolate, for tests and tools), `detectFormat(File)` returning `(format, why)` without converting or applying the v1 set, and `titleFromFileName`.
+Also exported: `prepareImportSync` (the same call without the isolate, for tests and tools), `detectFormat(File)` returning `(format, why)` without converting or applying the v1 set, `titleFromFileName`, and `convertedPathFor` with `converterVersion`.
+
+`Books.fileType` stores `BookFormat.name` (`r.format.name`). The converted file is `<outDir>/<sha256>.v<converterVersion>.epub`, which is `convertedPathFor(sha256, converterVersion, booksDir: outDir.path)`.
 
 ## The registry (`registry.dart`)
 
-The registry maps each format id to its detector and its handler. `prepare.dart` looks the entry up from what the content sniffer found and calls the handler, so there is no per-format `switch` in it.
+The registry maps each format id to its detector and its handler. `prepare.dart` looks the entry up from what the content sniffer found and calls the handler, so there is no per-format `switch` in it. The ids are internal to `prepareImport`: they key the v1 gate and the cut order, and no `ImportResult` carries one.
 
 | id | `BookFormat`s it covers (its detector) | reader | converts |
 | --- | --- | --- | --- |
@@ -54,10 +55,9 @@ The registry maps each format id to its detector and its handler. `prepare.dart`
 | `cbz` | `cbz` | cbz | no |
 
 - **Ids:** `FormatIds.epub` … `FormatIds.cbz`. The ids are closed.
-- **Entry:** `FormatEntry` has `id`, `displayName` (used in user messages), `formats`, `reader`, `converts` and `handler`. The table is `formatRegistry`; `entryForFormat(BookFormat)` and `formatIdOf(BookFormat)` look it up.
+- **Entry:** `FormatEntry` has `id`, `displayName` (used in user messages), `formats`, `reader`, `converts` and `handler`. The table is `formatRegistry`; `entryForFormat(BookFormat)` looks an entry up.
 - **Handler:** `HandlerResult Function(FormatInput)` reads the metadata and cover and, when the entry converts, writes the EPUB through `FormatInput.writer`. The result is `(meta, toc)`, with an empty `toc` for a book read in place.
-- **The v1 set:** `v1Formats` is the `Set<String>` of enabled ids, all seven today. The cut order (master plan, "The cut order") removes an id here. A detected format whose id is not in it fails with `ImportException(unsupportedFormat, '<name> files are not supported yet', detected: <id>)` (E1), from both `prepareImportSync` and `detect()`.
-- **`detect(File)`:** content detection on its own isolate that returns `(id, format, why)`, applies the v1 set, and throws `ImportException` for an empty, unknown, unsupported, DRM-protected or corrupt file, exactly as `detectFormat` does.
+- **The v1 set:** `v1Formats` is the `Set<String>` of enabled ids, all seven today. The cut order (master plan, "The cut order") removes an id here. A detected format whose id is not in it fails with `ImportException(unsupportedFormat, '<name> files are not supported yet', detected: <id>)` (E1), from `prepareImportSync` (and so `prepareImport`). `detectFormat` is the raw detector and does not apply it.
 - **`converterVersion`:** `const int converterVersion = 1`. Bump it whenever any converter's output bytes change, because a saved reading position (a CFI) is only stable for the same converter output.
 - **`convertedPathFor(hash, converterVersion, {required booksDir})`:** gives `<booksDir>/<hash>.v<converterVersion>.epub`. `booksDir` is named because this library is pure Dart and cannot know the app's directory.
 

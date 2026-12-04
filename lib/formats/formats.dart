@@ -4,7 +4,7 @@
 ///
 /// ```dart
 /// final r = await prepareImport(File(picked), outDir: Directory(libraryDir));
-/// // r.formatId (what Books.fileType stores), r.metadata.title, r.metadata.cover,
+/// // r.format (BookFormat), r.metadata.title, r.metadata.cover,
 /// // r.sha256 (duplicate key), r.readablePath + r.reader (which viewer opens it)
 /// ```
 library;
@@ -18,10 +18,8 @@ export 'registry.dart'
         HandlerResult,
         convertedPathFor,
         converterVersion,
-        detect,
         ensureFormatEnabled,
         entryForFormat,
-        formatIdOf,
         formatRegistry,
         isFormatEnabled,
         v1Formats;

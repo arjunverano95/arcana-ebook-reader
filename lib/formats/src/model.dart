@@ -77,10 +77,6 @@ class BookMetadata {
 class ImportResult {
   final BookFormat format;
 
-  /// The registry id of [format] (`epub`, `pdf`, `txt`, `kf8`, `mobi`, `fb2`,
-  /// `cbz`): the value the app stores in `Books.fileType`.
-  final String formatId;
-
   /// The converter version a converted book was written with, which is part
   /// of its file name. Null for EPUB, PDF and CBZ, which are read in place.
   final int? converterVersion;
@@ -104,7 +100,6 @@ class ImportResult {
 
   const ImportResult({
     required this.format,
-    required this.formatId,
     this.converterVersion,
     required this.detectedBy,
     required this.metadata,

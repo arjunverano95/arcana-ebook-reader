@@ -16,8 +16,10 @@ import 'src/prepare.dart';
 import 'src/text/detect_encoding.dart';
 import 'src/txt.dart';
 
-/// The format ids, the values the app stores in `Books.fileType`. The ids are
-/// closed: a new one is a decision, not an edit.
+/// The format ids. They are internal to [prepareImport]: they key the
+/// registry, the v1 gate and the cut order, and no public result carries one
+/// (`Books.fileType` stores `BookFormat.name`). The ids are closed: a new one
+/// is a decision, not an edit.
 abstract final class FormatIds {
   static const epub = 'epub';
   static const pdf = 'pdf';
@@ -30,8 +32,8 @@ abstract final class FormatIds {
 
 /// The ids v1 imports. **The cut order edits this set** (master plan, "The cut
 /// order"): an id removed here is refused at import with
-/// [ImportErrorKind.unsupportedFormat] (E1), by [detect] and by
-/// [prepareImportSync], and nothing else changes. The registry itself keeps
+/// [ImportErrorKind.unsupportedFormat] (E1) by [prepareImportSync], and nothing
+/// else changes. The registry itself keeps
 /// every entry.
 const Set<String> v1Formats = {
   FormatIds.epub,
@@ -190,9 +192,6 @@ FormatEntry entryForFormat(BookFormat format) {
   throw StateError('no registry entry for $format');
 }
 
-/// The format id [format] is stored under.
-String formatIdOf(BookFormat format) => entryForFormat(format).id;
-
 /// Whether [id] is in [v1Formats].
 bool isFormatEnabled(String id) => v1Formats.contains(id);
 
@@ -205,17 +204,6 @@ void ensureFormatEnabled(FormatEntry entry) {
     '${entry.displayName} files are not supported yet',
     detected: entry.id,
   );
-}
-
-/// Identifies [src] by content, on its own isolate, and applies the [v1Formats]
-/// gate. Gives the registry id, the [BookFormat] and why the detector chose it.
-/// Throws [ImportException] for an empty, unknown, unsupported,
-/// DRM-protected, corrupt or v1-disabled file.
-Future<({String id, BookFormat format, String why})> detect(File src) async {
-  final d = await detectFormat(src);
-  final entry = entryForFormat(d.format);
-  ensureFormatEnabled(entry);
-  return (id: entry.id, format: d.format, why: d.why);
 }
 
 // ---------------------------------------------------------------- handlers

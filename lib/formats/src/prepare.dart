@@ -48,7 +48,6 @@ ImportResult prepareImportSync(File src, {required Directory outDir}) {
       final r = entry.handler(FormatInput(detection: d, source: fs, fallbackTitle: title, warnings: warnings));
       return ImportResult(
         format: d.format,
-        formatId: entry.id,
         detectedBy: d.why,
         metadata: r.meta,
         sha256: hash,
@@ -78,7 +77,6 @@ ImportResult _convert(FormatEntry entry, Detection d, FileSource fs, String hash
     ok = true;
     return ImportResult(
       format: d.format,
-      formatId: entry.id,
       converterVersion: converterVersion,
       detectedBy: d.why,
       metadata: r.meta,

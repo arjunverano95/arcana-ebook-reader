@@ -1,4 +1,5 @@
 import 'package:arcana_ebook_reader/theme/app_theme.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -284,5 +285,42 @@ void main() {
       expect(read.md, 16);
       expect(read.xxl, 48);
     });
+  });
+
+  group('status bar overlay style', () {
+    for (final Brightness brightness in Brightness.values) {
+      test(
+        '${brightness.name}: transparent bar, icons contrast the surface',
+        () {
+          final ThemeData theme = buildTheme(brightness);
+          final SystemUiOverlayStyle? style =
+              theme.appBarTheme.systemOverlayStyle;
+
+          expect(style, isNotNull);
+          expect(style!.statusBarColor, const Color(0x00000000));
+          expect(style.statusBarColor!.a, 0);
+          final bool isLight = theme.colorScheme.brightness == Brightness.light;
+          expect(
+            style.statusBarIconBrightness,
+            isLight ? Brightness.dark : Brightness.light,
+          );
+          expect(
+            style.statusBarBrightness,
+            isLight ? Brightness.light : Brightness.dark,
+          );
+        },
+      );
+
+      test('${brightness.name}: leaves the navigation bar to the system', () {
+        final SystemUiOverlayStyle style = buildTheme(brightness)
+            .appBarTheme
+            .systemOverlayStyle!;
+
+        expect(style.systemNavigationBarColor, isNull);
+        expect(style.systemNavigationBarDividerColor, isNull);
+        expect(style.systemNavigationBarIconBrightness, isNull);
+        expect(style.systemNavigationBarContrastEnforced, isNull);
+      });
+    }
   });
 }

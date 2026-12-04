@@ -1,5 +1,5 @@
 import 'package:arcana_ebook_reader/env.dart';
-import 'package:arcana_ebook_reader/util/customColors.dart';
+import 'package:arcana_ebook_reader/theme/app_theme.dart';
 import 'package:arcana_ebook_reader/util/routes.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
@@ -24,7 +24,17 @@ Future<void> main() async {
 }
 
 class ArcanaEbookReader extends StatelessWidget {
-  const ArcanaEbookReader({super.key});
+  const ArcanaEbookReader({
+    super.key,
+    this.home = const Home(),
+    this.navigatorKey,
+  });
+
+  /// The first screen. Tests pass a probe in its place.
+  final Widget home;
+
+  /// Overrides the app navigator key; tests have no [env] to read it from.
+  final GlobalKey<NavigatorState>? navigatorKey;
 
   // This widget is the root of your application.
   @override
@@ -35,89 +45,29 @@ class ArcanaEbookReader extends StatelessWidget {
       builder: (context, child) {
         return MaterialApp(
           debugShowCheckedModeBanner: false,
-          navigatorKey: env.navigation.navigatorKey,
+          navigatorKey: navigatorKey ?? env.navigation.navigatorKey,
           title: 'Arcana Ebook Reader',
           onGenerateRoute: generateRoute,
-          theme: ThemeData(
-            useMaterial3: true,
-            colorScheme: ColorScheme.fromSeed(
-              seedColor: CustomColors.primary,
-              brightness: Brightness.light,
-            ),
-            appBarTheme: AppBarTheme(
-              backgroundColor: CustomColors.primary,
-              foregroundColor: CustomColors.textOnPrimary,
-              elevation: 0,
-              centerTitle: false,
-              titleTextStyle: TextStyle(
-                color: CustomColors.textOnPrimary,
-                fontSize: 20,
-                fontWeight: FontWeight.w600,
+          theme: buildTheme(Brightness.light),
+          darkTheme: buildTheme(Brightness.dark),
+          themeMode: ThemeMode.system,
+          // Home and Library put a SafeArea over the AppBar, so nothing
+          // annotates the status bar; this region forwards the theme's style.
+          builder: (BuildContext context, Widget? navigator) {
+            final ThemeData theme = Theme.of(context);
+            return AnnotatedRegion<SystemUiOverlayStyle>(
+              value: theme.appBarTheme.systemOverlayStyle!,
+              child: ColoredBox(
+                color: theme.colorScheme.surface,
+                child: navigator ?? const SizedBox.shrink(),
               ),
-            ),
-            cardTheme: CardThemeData(
-              color: CustomColors.cardBackground,
-              elevation: 2,
-              shadowColor: CustomColors.cardShadow,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
-            ),
-            elevatedButtonTheme: ElevatedButtonThemeData(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: CustomColors.primary,
-                foregroundColor: CustomColors.textOnPrimary,
-                elevation: 2,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 24,
-                  vertical: 12,
-                ),
-              ),
-            ),
-            textTheme: const TextTheme(
-              headlineLarge: TextStyle(
-                color: CustomColors.textPrimary,
-                fontSize: 32,
-                fontWeight: FontWeight.bold,
-              ),
-              headlineMedium: TextStyle(
-                color: CustomColors.textPrimary,
-                fontSize: 28,
-                fontWeight: FontWeight.w600,
-              ),
-              titleLarge: TextStyle(
-                color: CustomColors.textPrimary,
-                fontSize: 22,
-                fontWeight: FontWeight.w600,
-              ),
-              titleMedium: TextStyle(
-                color: CustomColors.textPrimary,
-                fontSize: 16,
-                fontWeight: FontWeight.w500,
-              ),
-              bodyLarge: TextStyle(
-                color: CustomColors.textPrimary,
-                fontSize: 16,
-              ),
-              bodyMedium: TextStyle(
-                color: CustomColors.textSecondary,
-                fontSize: 14,
-              ),
-              labelLarge: TextStyle(
-                color: CustomColors.textSecondary,
-                fontSize: 14,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-          ),
+            );
+          },
           home: child,
           // builder: EasyLoading.init(),
         );
       },
-      child: const Home(),
+      child: home,
     );
   }
 }

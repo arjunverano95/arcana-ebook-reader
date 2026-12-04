@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// The brand seed (navy). The one hex that drives the app colour scheme.
@@ -21,6 +22,17 @@ TextTheme _textTheme(TextTheme base) {
   );
 }
 
+/// A transparent status bar whose icons contrast with a [brightness] surface.
+/// The navigation-bar fields stay null, so the system keeps its own.
+SystemUiOverlayStyle _statusBarStyle(Brightness brightness) {
+  final bool isLight = brightness == Brightness.light;
+  return SystemUiOverlayStyle(
+    statusBarColor: const Color(0x00000000),
+    statusBarIconBrightness: isLight ? Brightness.dark : Brightness.light,
+    statusBarBrightness: isLight ? Brightness.light : Brightness.dark,
+  );
+}
+
 /// Builds the app theme for [brightness]. Both brightnesses come from the
 /// same seed, so one surface ladder serves light and dark.
 ThemeData buildTheme(Brightness brightness) {
@@ -30,6 +42,7 @@ ThemeData buildTheme(Brightness brightness) {
     scaffoldBackgroundColor: scheme.surface,
     textTheme: _textTheme(base.textTheme),
     visualDensity: VisualDensity.standard,
+    appBarTheme: AppBarTheme(systemOverlayStyle: _statusBarStyle(brightness)),
     cardTheme: CardThemeData(
       color: scheme.surfaceContainerLow,
       elevation: 0,

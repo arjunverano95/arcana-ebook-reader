@@ -1,54 +1,54 @@
 ########################### Development ###########################
 dev:
-	flutter run
+	fvm flutter run
 
 
 ########################### Dependency Management ###########################
 get-dependencies:
-	flutter pub get
+	fvm flutter pub get
 
 upgrade-dependencies:
-	flutter pub upgrade --major-versions
+	fvm flutter pub upgrade --major-versions
 
 ########################### Code Quality ###########################
 format:
-	dart run import_sorter:main && dart format .
+	fvm dart fix --apply --code=directives_ordering && fvm dart format lib test
 
 analyze:
-	flutter analyze
+	fvm flutter analyze
 
 fix:
-	dart fix --apply
+	fvm dart fix --apply
 
 ########################### Build APKs ###########################
 build-android:
-	flutter clean && flutter build apk && open build/app/outputs/flutter-apk/
+	fvm flutter clean && fvm flutter build apk && open build/app/outputs/flutter-apk/
 
 ########################### Build Signed App Bundles ###########################
 signed-android:
-	flutter clean && flutter build appbundle && open build/app/outputs/bundle/release/
+	fvm flutter clean && fvm flutter build appbundle && open build/app/outputs/bundle/release/
 
 signed-ios:
-	flutter clean && flutter build ipa && open build/ios/ipa/
+	fvm flutter clean && fvm flutter build ipa && open build/ios/ipa/
 
 ########################### Launcher Icons and Splash Screen ###########################
 update-launcher-icons:
-	dart pub run flutter_launcher_icons
+	fvm dart run flutter_launcher_icons
 
 update-splash-screen:
-	dart pub run flutter_native_splash:create
+	fvm dart run flutter_native_splash:create
 
 ########################### Code Generation ###########################
 # Generates code for Drift (database) and MobX (stores)
 update-stores:
-	flutter packages pub run build_runner build --delete-conflicting-outputs
+	fvm dart run build_runner build
 
 ########################### Versioning ###########################
 version-major:
-	dart pub global run cider bump major --bump-build
+	fvm dart pub global run cider bump major --bump-build
 
 version-minor:
-	dart pub global run cider bump minor --bump-build
+	fvm dart pub global run cider bump minor --bump-build
 
 version-patch:
-	dart pub global run cider bump patch --bump-build
+	fvm dart pub global run cider bump patch --bump-build

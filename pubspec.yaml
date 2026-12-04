@@ -21,12 +21,6 @@ dependencies:
   flutter:
     sdk: flutter
 
-  # The following adds the Cupertino Icons font to your application.
-  # Use with the CupertinoIcons class for iOS style icons.
-  cupertino_icons: ^1.0.8
-  shared_preferences: ^2.5.3
-  intl: ^0.20.2
-  http: ^1.4.0
   drift: ^2.17.0
   sqlite3_flutter_libs: ^0.5.20
   path_provider: ^2.1.5
@@ -38,7 +32,6 @@ dependencies:
   uuid: ^4.5.1
   flutter_staggered_animations: ^1.1.1
   file_picker: ^10.2.0
-  image: ^4.5.4
   archive: ^4.0.7
   flutter_epub_viewer: ^1.2.2
 
@@ -50,7 +43,6 @@ dev_dependencies:
     sdk: flutter
   drift_dev: ^2.17.0
   mobx_codegen: ^2.7.1
-  import_sorter: ^4.6.0
 
   # The "flutter_lints" package below contains a set of recommended lints to
   # encourage good coding practices. The lint set provided by the package is
@@ -70,9 +62,6 @@ flutter_launcher_icons:
   ios: true
   image_path: "assets/images/arcana_ebook_reader_filled.png"
   remove_alpha_ios: true
-
-import_sorter:
-  comments: false
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' show DisplayFeature, DisplayFeatureState, DisplayFeatureType;
 
 import 'package:arcana_ebook_reader/reader/reader_adapter.dart';
@@ -42,6 +43,7 @@ ReaderScaffold _reader(
   Future<void> Function()? onRemove,
   ReaderSlotBuilder? contentsSlot,
   ReaderSlotBuilder? bookmarkSlot,
+  ValueChanged<Future<void>>? onClosed,
 }) {
   return ReaderScaffold(
     title: _title,
@@ -50,6 +52,7 @@ ReaderScaffold _reader(
     onRemove: onRemove ?? () async {},
     contentsSlot: contentsSlot,
     bookmarkSlot: bookmarkSlot,
+    onClosed: onClosed,
   );
 }
 
@@ -87,6 +90,7 @@ Future<void> _open(
   Future<void> Function()? onRemove,
   ReaderSlotBuilder? contentsSlot,
   ReaderSlotBuilder? bookmarkSlot,
+  ValueChanged<Future<void>>? onClosed,
   EdgeInsets viewPadding = EdgeInsets.zero,
   List<DisplayFeature> features = const <DisplayFeature>[],
 }) async {
@@ -98,6 +102,7 @@ Future<void> _open(
         onRemove: onRemove,
         contentsSlot: contentsSlot,
         bookmarkSlot: bookmarkSlot,
+        onClosed: onClosed,
       ),
       viewPadding: viewPadding,
       features: features,
@@ -415,6 +420,69 @@ void main() {
 
         await tester.pump(const Duration(seconds: 3));
         expect(saved, hasLength(1));
+      });
+    });
+
+    group('closing', () {
+      testWidgets('onClosed is called once, with a future that completes only '
+          'after the pending position is saved', (WidgetTester tester) async {
+        final List<ReadingPosition> saved = <ReadingPosition>[];
+        final List<Future<void>> closed = <Future<void>>[];
+        final Completer<void> saveDone = Completer<void>();
+        final FakeReaderAdapter adapter = FakeReaderAdapter();
+        await _open(
+          tester,
+          adapter,
+          save: (ReadingPosition p) {
+            saved.add(p);
+            return saveDone.future;
+          },
+          onClosed: closed.add,
+        );
+        adapter.emitProgress(_at(5));
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(saved, isEmpty);
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump(const Duration(milliseconds: 10));
+
+        expect(closed, hasLength(1));
+        expect(saved, <ReadingPosition>[_at(5).position]);
+        bool completed = false;
+        unawaited(closed.single.then((_) => completed = true));
+        await tester.pump(const Duration(seconds: 2));
+        expect(completed, isFalse, reason: 'the save is still in flight');
+
+        saveDone.complete();
+        await tester.pump();
+
+        expect(completed, isTrue);
+        await tester.pump(const Duration(seconds: 3));
+        expect(closed, hasLength(1));
+        expect(saved, hasLength(1));
+      });
+
+      testWidgets('with nothing pending, onClosed gets a future that completes '
+          'at once and no save is made', (WidgetTester tester) async {
+        final List<ReadingPosition> saved = <ReadingPosition>[];
+        final List<Future<void>> closed = <Future<void>>[];
+        final FakeReaderAdapter adapter = FakeReaderAdapter();
+        await _open(
+          tester,
+          adapter,
+          save: (ReadingPosition p) async => saved.add(p),
+          onClosed: closed.add,
+        );
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump(const Duration(milliseconds: 10));
+
+        expect(closed, hasLength(1));
+        bool completed = false;
+        unawaited(closed.single.then((_) => completed = true));
+        await tester.pump();
+        expect(completed, isTrue);
+        expect(saved, isEmpty);
       });
     });
 

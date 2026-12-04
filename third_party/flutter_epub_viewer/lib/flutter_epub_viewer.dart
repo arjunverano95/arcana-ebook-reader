@@ -14,3 +14,5 @@ export 'src/models/epub_context_menu.dart';
 export 'src/models/epub_footnote.dart';
 export 'src/models/epub_load_exception.dart';
 export 'src/epub_metadata.dart';
+export 'src/platform/epub_web_view_policy.dart'
+    show epubAllowsNavigation, epubAllowsPermissionRequest;

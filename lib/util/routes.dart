@@ -1,8 +1,7 @@
-import 'package:flutter/material.dart';
-
 import 'package:arcana_ebook_reader/screens/favorites.dart';
 import 'package:arcana_ebook_reader/screens/home.dart';
 import 'package:arcana_ebook_reader/screens/library.dart';
+import 'package:material_ui/material_ui.dart';
 
 Route<dynamic> generateRoute(RouteSettings settings) {
   switch (settings.name) {

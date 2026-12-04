@@ -1,11 +1,9 @@
 import 'dart:developer' as developer;
 
-import 'package:flutter/services.dart';
-
-import 'package:drift/drift.dart';
-
 import 'package:arcana_ebook_reader/database/database.dart' as db;
 import 'package:arcana_ebook_reader/models/Book.dart';
+import 'package:drift/drift.dart';
+import 'package:flutter/services.dart';
 
 class DatabaseService {
   static db.AppDatabase? _database;

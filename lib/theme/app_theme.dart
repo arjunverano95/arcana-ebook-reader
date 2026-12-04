@@ -12,9 +12,12 @@ ColorScheme _scheme(Brightness brightness) {
 }
 
 TextTheme _textTheme(TextTheme base) {
-  return base.copyWith(
-    titleMedium: base.titleMedium!.copyWith(fontWeight: FontWeight.w600),
-    labelSmall: base.labelSmall!.copyWith(fontSize: 12, height: 16 / 12),
+  // ThemeData's own textTheme carries colours only; the M3 sizes arrive when
+  // MaterialApp localises it. Merging the geometry here puts them in the theme.
+  final TextTheme sized = Typography.englishLike2021.merge(base);
+  return sized.copyWith(
+    titleMedium: sized.titleMedium!.copyWith(fontWeight: FontWeight.w600),
+    labelSmall: sized.labelSmall!.copyWith(fontSize: 12, height: 16 / 12),
   );
 }
 

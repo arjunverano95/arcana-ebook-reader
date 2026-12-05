@@ -104,7 +104,11 @@ abstract class BookstoreBase with Store {
   @action
   Future<DbResult<void>> deleteBook(String id) async {
     final result = await DatabaseService.removeBook(id);
-    if (result is! DbOk<void>) return result;
+    // A book whose row is already gone is as removed as one just deleted: the
+    // lists drop it, and the caller still gets the notFound.
+    final gone =
+        result is DbFailure<void> && result.reason == DbFailureReason.notFound;
+    if (result is! DbOk<void> && !gone) return result;
     runInAction(() {
       books = _without(books, id);
       favoriteBooks = _without(favoriteBooks, id);

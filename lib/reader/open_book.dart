@@ -145,7 +145,8 @@ Future<void> _showError(
   return navigator.push(route);
 }
 
-/// Removes [book] and closes [route]. On a failure the route stays.
+/// Removes [book] and closes [route]. A book that's already gone (notFound)
+/// counts as removed. On any other failure the route stays.
 Future<void> _remove(
   Book book,
   _BookAction removeBook,
@@ -154,6 +155,8 @@ Future<void> _remove(
   final DbResult<void> result = await removeBook(book.id);
   switch (result) {
     case DbOk<void>():
+      _popIfCurrent(route);
+    case DbFailure<void>(reason: DbFailureReason.notFound):
       _popIfCurrent(route);
     case DbFailure<void>():
       _report(result, 'while removing a book from the library');

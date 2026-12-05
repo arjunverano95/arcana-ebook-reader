@@ -1,18 +1,26 @@
 import 'dart:async';
+import 'dart:io';
 
+import 'package:arcana_ebook_reader/database/database.dart' as db;
 import 'package:arcana_ebook_reader/database/db_result.dart';
 import 'package:arcana_ebook_reader/models/Book.dart';
+import 'package:arcana_ebook_reader/reader/open_book.dart';
 import 'package:arcana_ebook_reader/screens/library.dart';
+import 'package:arcana_ebook_reader/services/database_service.dart';
 import 'package:arcana_ebook_reader/settings/app_prefs.dart';
+import 'package:arcana_ebook_reader/stores/bookstore.dart';
 import 'package:arcana_ebook_reader/theme/app_theme.dart';
 import 'package:arcana_ebook_reader/widgets/book_card.dart';
+import 'package:drift/native.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mobx/mobx.dart';
+import 'package:path/path.dart' as p;
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
+import '../reader/shell/fake_reader_adapter.dart';
 import '../theme/contrast.dart';
 import '../widgets/test_books.dart';
 import 'fake_bookstore.dart';
@@ -1112,6 +1120,130 @@ void main() {
         );
       });
     }
+  });
+
+  group('Remove on the error view (DEF-3)', () {
+    late db.AppDatabase database;
+    late Bookstore store;
+    late Directory dir;
+
+    setUp(() {
+      database = db.AppDatabase.forTesting(NativeDatabase.memory());
+      store = Bookstore();
+      dir = Directory.systemTemp.createTempSync('library_remove_test');
+    });
+
+    tearDown(() async {
+      await database.close();
+      dir.deleteSync(recursive: true);
+    });
+
+    /// Two real books, Alpha and Bravo, in a real store over an in-memory
+    /// database. Alpha's file is then deleted, so opening it shows the missing
+    /// file's error view.
+    Future<void> seedStore(WidgetTester tester) async {
+      await tester.runAsync(() async {
+        await DatabaseService.initialize(database);
+        for (final String id in <String>['a', 'b']) {
+          final String path = p.join(dir.path, '$id.epub');
+          File(path).writeAsStringSync('content of $id');
+          final DbResult<void> added = await DatabaseService.addBook(
+            testBook(
+              id: id,
+              title: id == 'a' ? 'Alpha' : 'Bravo',
+            ).copyWith(filePath: path, contentHash: () => null),
+          );
+          expect(added, isA<DbOk<void>>());
+        }
+        await store.getBooks();
+        File(p.join(dir.path, 'a.epub')).deleteSync();
+      });
+    }
+
+    /// A Library over the real [store], whose taps go through the real
+    /// [openBook] and its error view.
+    Future<void> pumpLibrary(WidgetTester tester) async {
+      final GlobalKey<NavigatorState> navigator = GlobalKey<NavigatorState>();
+      final AppPrefs prefs = await _loadPrefs(tester);
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          navigatorKey: navigator,
+          theme: buildTheme(Brightness.light),
+          home: Library(
+            store: store,
+            prefs: prefs,
+            openBook: (Book book) => openBook(
+              book,
+              navigator: navigator.currentState,
+              removeBook: store.deleteBook,
+              adapterFactory: (Book b, _) => FakeReaderAdapter(),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+    }
+
+    Future<void> removeFromErrorView(WidgetTester tester) async {
+      await tester.tap(find.widgetWithText(BookCard, 'Alpha').first);
+      await tester.pumpAndSettle();
+      expect(find.text("This book's file is missing."), findsOneWidget);
+      expect(
+        find.byType(Library),
+        findsNothing,
+        reason: 'the error view is on top',
+      );
+
+      await tester.tap(find.text('Remove from library'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(TextButton, 'Remove'));
+      await tester.pump();
+      // The delete reaches the disk, which the fake clock doesn't wait for.
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 200)),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    void expectBackOnLibraryWithoutAlpha(WidgetTester tester) {
+      expect(find.text("This book's file is missing."), findsNothing);
+      expect(find.text('Library'), findsOneWidget);
+      expect(_titles(tester), <String>['Bravo']);
+      expect(find.text('1 book'), findsOneWidget);
+      expect(store.books.map((Book b) => b.id), <String>['b']);
+    }
+
+    testWidgets('the book is dropped and Library stays on screen', (
+      WidgetTester tester,
+    ) async {
+      await seedStore(tester);
+      await pumpLibrary(tester);
+      expect(_titles(tester), <String>['Alpha', 'Bravo']);
+      expect(find.text('2 books'), findsOneWidget);
+
+      await removeFromErrorView(tester);
+
+      expectBackOnLibraryWithoutAlpha(tester);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a book whose row is already gone closes it and is dropped', (
+      WidgetTester tester,
+    ) async {
+      await seedStore(tester);
+      await pumpLibrary(tester);
+      // The row goes underneath the store, so the tile is stale.
+      await tester.runAsync(() => database.deleteBook('a'));
+      expect(_titles(tester), <String>['Alpha', 'Bravo']);
+
+      await removeFromErrorView(tester);
+
+      expectBackOnLibraryWithoutAlpha(tester);
+      expect(tester.takeException(), isNull);
+    });
   });
 
   group('themes', () {

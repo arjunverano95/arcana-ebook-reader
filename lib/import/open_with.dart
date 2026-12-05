@@ -9,6 +9,7 @@ import 'package:arcana_ebook_reader/models/Book.dart';
 import 'package:arcana_ebook_reader/services/database_service.dart';
 import 'package:arcana_ebook_reader/util/log.dart';
 import 'package:arcana_ebook_reader/widgets/ebookReader.dart';
+import 'package:arcana_ebook_reader/widgets/loading_overlay.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
@@ -109,12 +110,15 @@ class OpenWithHandler {
         );
         return;
       }
-      final outcome = await _importFile(path, fileName: file.name);
+      // The loader covers the import and, for a duplicate, the fetch of the
+      // existing book. It is down before the book opens or a message shows.
+      final work = await _withLoader(() => _importAndFetch(path, file.name));
+      final outcome = work.outcome;
       switch (outcome) {
         case ImportAdded(:final book):
           _openBook(book);
-        case ImportDuplicate(:final existingBookId):
-          await _openExisting(outcome, existingBookId);
+        case ImportDuplicate():
+          _openExisting(outcome, work.existing);
         case ImportFailed(:final reason):
           logError(_tag, 'The import failed: $reason');
           _say(outcome.headline);
@@ -126,9 +130,29 @@ class OpenWithHandler {
     }
   }
 
-  Future<void> _openExisting(ImportDuplicate outcome, String? id) async {
-    if (id != null) {
-      final result = await _getBook(id);
+  /// The slow part of one file: the import and, for a duplicate with an id,
+  /// the fetch of the book already in the library.
+  Future<_Work> _importAndFetch(String path, String fileName) async {
+    final outcome = await _importFile(path, fileName: fileName);
+    if (outcome case ImportDuplicate(:final existingBookId?)) {
+      return _Work(outcome, await _getBook(existingBookId));
+    }
+    return _Work(outcome, null);
+  }
+
+  /// Runs [work] under the app's full-screen loader. With no navigator there
+  /// is nothing to show it on, so the work runs without it.
+  Future<T> _withLoader<T>(Future<T> Function() work) {
+    final navigator = _navigator();
+    if (navigator == null) {
+      logError(_tag, 'No navigator to show the loader on');
+      return work();
+    }
+    return LoadingOverlay.of(navigator.context).during(work());
+  }
+
+  void _openExisting(ImportDuplicate outcome, DbResult<Book>? result) {
+    if (result != null) {
       if (result case DbOk<Book>(:final value)) {
         _openBook(value);
         return;
@@ -187,6 +211,15 @@ class OpenWithHandler {
       logError(_tag, 'Could not delete the cache copy: $error');
     }
   }
+}
+
+/// What the loader waits on for one file: the outcome, and the existing book
+/// when the outcome is a duplicate with an id.
+class _Work {
+  const _Work(this.outcome, this.existing);
+
+  final ImportOutcome outcome;
+  final DbResult<Book>? existing;
 }
 
 NavigatorState? _appNavigator() => env.navigation.navigatorKey.currentState;

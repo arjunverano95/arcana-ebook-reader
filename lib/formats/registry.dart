@@ -13,6 +13,7 @@ import 'src/model.dart';
 import 'src/palmdoc.dart';
 import 'src/pdf.dart';
 import 'src/prepare.dart';
+import 'src/text/codecs.dart';
 import 'src/text/detect_encoding.dart';
 import 'src/txt.dart';
 
@@ -78,12 +79,17 @@ class FormatInput {
   /// read in place.
   final EpubWriter? writer;
 
+  /// The caller's choice of text encoding, which only TXT and PalmDOC use.
+  /// Null means guess.
+  final TextCodec? encoding;
+
   const FormatInput({
     required this.detection,
     required this.source,
     required this.fallbackTitle,
     required this.warnings,
     this.writer,
+    this.encoding,
   });
 }
 
@@ -229,6 +235,7 @@ HandlerResult _txtHandler(FormatInput i) => textToEpub(
       i.writer!,
       fallbackTitle: i.fallbackTitle,
       warnings: i.warnings,
+      encoding: i.encoding,
     );
 
 HandlerResult _kf8Handler(FormatInput i) {
@@ -248,7 +255,7 @@ HandlerResult _mobiHandler(FormatInput i) {
       i.warnings.addAll(d.mobi!.warnings);
       return (meta: meta, toc: toc);
     case BookFormat.palmDoc:
-      return palmDocToEpub(d.pdb!, i.writer!, fallbackTitle: i.fallbackTitle, warnings: i.warnings);
+      return palmDocToEpub(d.pdb!, i.writer!, fallbackTitle: i.fallbackTitle, warnings: i.warnings, encoding: i.encoding);
     default:
       throw StateError('${d.format} is not a MOBI-family format');
   }

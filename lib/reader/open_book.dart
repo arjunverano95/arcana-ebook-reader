@@ -6,10 +6,12 @@ import 'package:arcana_ebook_reader/env.dart';
 import 'package:arcana_ebook_reader/formats/formats.dart';
 import 'package:arcana_ebook_reader/models/Book.dart';
 import 'package:arcana_ebook_reader/reader/epub/epub_reader_adapter.dart';
+import 'package:arcana_ebook_reader/reader/pages/cbz_reader_adapter.dart';
 import 'package:arcana_ebook_reader/reader/pdf/pdf_reader_adapter.dart';
 import 'package:arcana_ebook_reader/reader/position/reading_position.dart';
 import 'package:arcana_ebook_reader/reader/reader_adapter.dart';
 import 'package:arcana_ebook_reader/reader/shell/reader_scaffold.dart';
+import 'package:arcana_ebook_reader/reader/text/converted_reader_adapter.dart';
 import 'package:arcana_ebook_reader/widgets/error_view.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -29,6 +31,19 @@ ReaderAdapter? adapterFor(Book book, ReadingPosition? initial) {
       file: File(book.filePath),
       initial: initial,
     ),
+    BookFormat.cbz => CbzReaderAdapter(
+      file: File(book.filePath),
+      initial: initial,
+    ),
+    final BookFormat format
+        when ConvertedReaderAdapter.formats.contains(format) =>
+      ConvertedReaderAdapter(
+        source: File(book.filePath),
+        format: format,
+        contentHash: book.contentHash,
+        converterVersion: book.converterVersion,
+        initial: initial,
+      ),
     _ => null,
   };
 }

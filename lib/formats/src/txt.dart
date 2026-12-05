@@ -65,7 +65,8 @@ String? _languageForCodec(TextCodec c) => switch (c.name) {
 /// Plain text → EPUB 3 into [w], streaming: [chunks] are decoded as they
 /// arrive and each part (about 40,000 characters, or a new chapter) is
 /// written as soon as it is full. [sample] (the start and middle of the
-/// text) picks the encoding and the paragraph layout.
+/// text) picks the encoding and the paragraph layout. A given [encoding] is
+/// used as is: no guess is made and no "guessed" warning is added.
 ({BookMetadata meta, List<NavPoint> toc}) textToEpub(
   Iterable<Uint8List> chunks,
   Uint8List sample,
@@ -74,10 +75,16 @@ String? _languageForCodec(TextCodec c) => switch (c.name) {
   required List<String> warnings,
   String? title,
   List<String> authors = const [],
+  TextCodec? encoding,
 }) {
-  final guess = detectEncoding(sample);
-  if (guess.confidence < 0.6) warnings.add('text encoding guessed as ${guess.codec.name}: ${guess.why}');
-  final codec = guess.codec;
+  final TextCodec codec;
+  if (encoding != null) {
+    codec = encoding;
+  } else {
+    final guess = detectEncoding(sample);
+    if (guess.confidence < 0.6) warnings.add('text encoding guessed as ${guess.codec.name}: ${guess.why}');
+    codec = guess.codec;
+  }
   final b = _TextBuilder(w, _chooseMode(codec.decodeAll(sample)), _languageForCodec(codec));
   final dec = codec.decoder();
   var total = 0;

@@ -7,7 +7,6 @@ import 'package:arcana_ebook_reader/theme/app_theme.dart';
 import 'package:arcana_ebook_reader/util/routes.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:material_ui/material_ui.dart';
 
 // import 'package:flutter/services.dart';
@@ -71,19 +70,12 @@ class ArcanaEbookReader extends StatelessWidget {
   // This widget is the root of your application.
   @override
   Widget build(BuildContext context) {
-    return ScreenUtilInit(
-      designSize: const Size(750, 1334),
-      // allowFontScaling: true,
-      builder: (context, child) {
-        final ValueListenable<ThemeMode>? mode = themeMode;
-        if (mode == null) return _app(child, ThemeMode.system);
-        return ValueListenableBuilder<ThemeMode>(
-          valueListenable: mode,
-          builder: (BuildContext context, ThemeMode value, Widget? _) =>
-              _app(child, value),
-        );
-      },
-      child: home,
+    final ValueListenable<ThemeMode>? mode = themeMode;
+    if (mode == null) return _app(home, ThemeMode.system);
+    return ValueListenableBuilder<ThemeMode>(
+      valueListenable: mode,
+      builder: (BuildContext context, ThemeMode value, Widget? _) =>
+          _app(home, value),
     );
   }
 

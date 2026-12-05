@@ -10,7 +10,6 @@ import 'package:arcana_ebook_reader/services/database_service.dart';
 import 'package:arcana_ebook_reader/theme/app_theme.dart';
 import 'package:drift/native.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
@@ -85,13 +84,10 @@ void main() {
   );
 
   Future<void> pumpApp(WidgetTester tester) => tester.pumpWidget(
-    ScreenUtilInit(
-      designSize: const Size(750, 1334),
-      builder: (_, _) => MaterialApp(
-        navigatorKey: key,
-        theme: buildTheme(Brightness.light),
-        home: const Scaffold(body: Text('home')),
-      ),
+    MaterialApp(
+      navigatorKey: key,
+      theme: buildTheme(Brightness.light),
+      home: const Scaffold(body: Text('home')),
     ),
   );
 

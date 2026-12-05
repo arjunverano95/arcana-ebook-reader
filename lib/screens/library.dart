@@ -37,6 +37,7 @@ class Library extends StatefulWidget {
     this.prefs,
     this.openBook,
     this.importBooks,
+    this.searchFocusNode,
   });
 
   /// Text the search starts with, such as Home's search.
@@ -49,6 +50,9 @@ class Library extends StatefulWidget {
   final AppPrefs? prefs;
   final Future<void> Function(Book book)? openBook;
   final Future<void> Function()? importBooks;
+
+  /// Focus for the search field, so the app shell can focus it from Home.
+  final FocusNode? searchFocusNode;
 
   @override
   State<Library> createState() => _LibraryState();
@@ -240,6 +244,7 @@ class _LibraryState extends State<Library> {
   Widget _searchBar(BuildContext context) {
     return SearchBar(
       controller: _search,
+      focusNode: widget.searchFocusNode,
       hintText: 'Search title or author',
       leading: const Icon(Icons.search),
       trailing: <Widget>[

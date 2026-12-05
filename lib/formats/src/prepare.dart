@@ -10,6 +10,7 @@ import 'errors.dart';
 import 'file_source.dart';
 import 'hash.dart';
 import 'model.dart';
+import 'text/codecs.dart';
 import 'zip_reader.dart';
 
 /// Every entry of an EPUB or CBZ is inflated and CRC-checked at import, up
@@ -26,12 +27,22 @@ const maxVerifyBytes = 4 << 30;
 /// `convertedPathFor(sha256, converterVersion, booksDir: outDir.path)`, i.e.
 /// `<outDir>/<sha256>.v<converterVersion>.epub`. EPUB, PDF and CBZ are not
 /// copied: [ImportResult.readablePath] is [src] itself.
-Future<ImportResult> prepareImport(File src, {required Directory outDir}) =>
-    Isolate.run(() => prepareImportSync(src, outDir: outDir), debugName: 'arcana-import');
+///
+/// [encoding] is a codec label (a `TextCodec.name` such as 'windows-1251'). It
+/// skips the guess for a TXT or PalmDOC book and is ignored by every other
+/// format. A label with no codec throws [ArgumentError].
+Future<ImportResult> prepareImport(File src, {required Directory outDir, String? encoding}) =>
+    Isolate.run(() => prepareImportSync(src, outDir: outDir, encoding: encoding), debugName: 'arcana-import');
 
 /// [prepareImport] on the calling isolate. All I/O is synchronous: call it
-/// from a background isolate, never the UI isolate.
-ImportResult prepareImportSync(File src, {required Directory outDir}) {
+/// from a background isolate, never the UI isolate. [encoding] is as for
+/// [prepareImport]; it is checked before any file is touched.
+ImportResult prepareImportSync(File src, {required Directory outDir, String? encoding}) {
+  TextCodec? codec;
+  if (encoding != null) {
+    codec = codecForLabel(encoding);
+    if (codec == null) throw ArgumentError.value(encoding, 'encoding', 'no codec for this label');
+  }
   String? detected;
   return _typed(() => detected, () {
     final fs = FileSource.open(src);
@@ -44,8 +55,8 @@ ImportResult prepareImportSync(File src, {required Directory outDir}) {
       ensureFormatEnabled(entry);
       final title = titleFromFileName(src.path);
       final warnings = <String>[];
-      if (entry.converts) return _convert(entry, d, fs, hash, outDir, title, warnings);
-      final r = entry.handler(FormatInput(detection: d, source: fs, fallbackTitle: title, warnings: warnings));
+      if (entry.converts) return _convert(entry, d, fs, hash, outDir, title, warnings, codec);
+      final r = entry.handler(FormatInput(detection: d, source: fs, fallbackTitle: title, warnings: warnings, encoding: codec));
       return ImportResult(
         format: d.format,
         detectedBy: d.why,
@@ -63,7 +74,7 @@ ImportResult prepareImportSync(File src, {required Directory outDir}) {
   });
 }
 
-ImportResult _convert(FormatEntry entry, Detection d, FileSource fs, String hash, Directory outDir, String title, List<String> warnings) {
+ImportResult _convert(FormatEntry entry, Detection d, FileSource fs, String hash, Directory outDir, String title, List<String> warnings, TextCodec? encoding) {
   try {
     outDir.createSync(recursive: true);
   } on FileSystemException catch (e) {
@@ -72,7 +83,7 @@ ImportResult _convert(FormatEntry entry, Detection d, FileSource fs, String hash
   final w = EpubWriter.create(convertedPathFor(hash, converterVersion, booksDir: outDir.path));
   var ok = false;
   try {
-    final r = entry.handler(FormatInput(detection: d, source: fs, fallbackTitle: title, warnings: warnings, writer: w));
+    final r = entry.handler(FormatInput(detection: d, source: fs, fallbackTitle: title, warnings: warnings, writer: w, encoding: encoding));
     final path = w.finish(meta: r.meta, identifier: hash, toc: r.toc);
     ok = true;
     return ImportResult(

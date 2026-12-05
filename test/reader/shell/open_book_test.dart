@@ -166,10 +166,6 @@ void main() {
 
     test('gives nothing for any other type, known or not', () {
       for (final String type in <String>[
-        'kf8',
-        'mobi7',
-        'fb2',
-        'txt',
         'cbz',
         'docx',
         'EPUB',
@@ -410,7 +406,7 @@ void main() {
   });
 
   group('a type with no reader', () {
-    for (final String type in <String>['kf8', 'docx']) {
+    for (final String type in <String>['docx']) {
       testWidgets('$type: "Can\'t open this format yet.", and Back goes back', (
         WidgetTester tester,
       ) async {

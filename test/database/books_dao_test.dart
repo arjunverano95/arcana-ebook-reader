@@ -193,6 +193,27 @@ void main() {
     });
   });
 
+  group('bookIdForContentHash', () {
+    test('returns the id of the row with that hash', () async {
+      await db.insertBook(_book('a', contentHash: 'h-a'));
+      await db.insertBook(_book('b', contentHash: 'h-b'));
+
+      expect(await db.bookIdForContentHash('h-b'), 'b');
+    });
+
+    test('returns null for a hash no row has', () async {
+      await db.insertBook(_book('a', contentHash: 'h-a'));
+
+      expect(await db.bookIdForContentHash('h-missing'), isNull);
+    });
+
+    test('a row with a null contentHash never matches', () async {
+      await db.insertBook(_book('n'));
+
+      expect(await db.bookIdForContentHash('h-unrelated'), isNull);
+    });
+  });
+
   group('deleteBook', () {
     test('removes the row and every child row and returns its paths', () async {
       await db.insertBook(

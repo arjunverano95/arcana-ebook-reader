@@ -172,6 +172,14 @@ class AppDatabase extends _$AppDatabase {
   Future<Book?> getBook(String id) =>
       (select(books)..where((b) => b.id.equals(id))).getSingleOrNull();
 
+  /// The id of the book whose content hash is [hash], or null when none has it.
+  Future<String?> bookIdForContentHash(String hash) =>
+      (select(books)
+            ..where((b) => b.contentHash.equals(hash))
+            ..limit(1))
+          .map((b) => b.id)
+          .getSingleOrNull();
+
   Future<bool> bookExists(String id) =>
       (select(books)..where((b) => b.id.equals(id))).getSingleOrNull().then(
         (book) => book != null,

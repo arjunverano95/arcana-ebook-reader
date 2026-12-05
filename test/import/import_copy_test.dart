@@ -2,34 +2,12 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:arcana_ebook_reader/database/db_result.dart';
+import 'package:arcana_ebook_reader/formats/formats.dart';
+import 'package:arcana_ebook_reader/import/import_service.dart';
 import 'package:arcana_ebook_reader/models/Book.dart';
-import 'package:arcana_ebook_reader/widgets/importBooks.dart';
-import 'package:archive/archive.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
-
-List<int> _minimalEpub() {
-  final archive = Archive()
-    ..addFile(
-      ArchiveFile.string(
-        'META-INF/container.xml',
-        '<container><rootfiles>'
-            '<rootfile full-path="content.opf"/>'
-            '</rootfiles></container>',
-      ),
-    )
-    ..addFile(
-      ArchiveFile.string(
-        'content.opf',
-        '<package><metadata>'
-            '<dc:title>Test Title</dc:title>'
-            '<dc:creator>Test Author</dc:creator>'
-            '</metadata></package>',
-      ),
-    );
-  return ZipEncoder().encode(archive);
-}
 
 /// PlatformFile has no public constructor in file_picker 13, so the test
 /// supplies the file-backed subset that the import reads.
@@ -61,18 +39,24 @@ base class _PickedFile extends PlatformFile {
       _file.openRead().map(Uint8List.fromList);
 }
 
+Future<ImportResult> _prepareSync(File f, {required Directory outDir}) async =>
+    prepareImportSync(f, outDir: outDir);
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   late Directory tempDir;
   late Directory booksDir;
+  late Directory convertedDir;
   late File source;
   late List<int> sourceBytes;
 
   setUp(() async {
     tempDir = await Directory.systemTemp.createTemp('import_copy_test');
     booksDir = Directory(p.join(tempDir.path, 'support', 'books'));
-    sourceBytes = _minimalEpub();
+    convertedDir = Directory(p.join(tempDir.path, 'support', 'converted'));
+    final fixture = File(p.join('test', 'fixtures', 'epub', 'alice.epub'));
+    sourceBytes = await fixture.readAsBytes();
     source = File(p.join(tempDir.path, 'picked.epub'));
     await source.writeAsBytes(sourceBytes);
   });
@@ -83,50 +67,39 @@ void main() {
 
   PlatformFile pickedFile() => _PickedFile(source);
 
-  test('copyIntoLibrary creates the books dir and copies the bytes', () async {
-    expect(booksDir.existsSync(), isFalse);
+  ImportService service(Future<DbResult<void>> Function(Book book) addBook) =>
+      ImportService(
+        booksDir: booksDir,
+        convertedDir: convertedDir,
+        prepare: _prepareSync,
+        addBook: addBook,
+        findBookIdByContentHash: (_) async => const DbOk(null),
+        getBook: (_) async => const DbFailure(DbFailureReason.notFound),
+      );
 
-    final copy = await copyIntoLibrary(
-      source.path,
-      'book-1',
-      'epub',
-      booksDir: booksDir,
-    );
-
-    expect(booksDir.existsSync(), isTrue);
-    expect(copy.path, p.join(booksDir.path, 'book-1.epub'));
-    expect(await copy.readAsBytes(), sourceBytes);
-  });
-
-  test('importBookFile stores a path inside the books dir', () async {
+  test('a picked file\'s copy lands in the books dir', () async {
     Book? captured;
 
-    final id = await importBookFile(
-      pickedFile(),
-      booksDir: booksDir,
-      addBook: (book) async {
-        captured = book;
-        return const DbOk(null);
-      },
-    );
+    final outcomes = await service((book) async {
+      captured = book;
+      return const DbOk(null);
+    }).importPicked([pickedFile()]);
 
-    expect(id, isNotNull);
+    final added = outcomes.single as ImportAdded;
     expect(captured, isNotNull);
-    expect(captured!.id, id);
+    expect(captured!.id, added.book.id);
     expect(captured!.filePath, isNot(source.path));
     expect(p.isWithin(booksDir.path, captured!.filePath), isTrue);
-    expect(p.basename(captured!.filePath), '$id.epub');
+    expect(p.basename(captured!.filePath), '${captured!.id}.epub');
     expect(await File(captured!.filePath).readAsBytes(), sourceBytes);
   });
 
-  test('importBookFile leaves no file when the book is not added', () async {
-    final id = await importBookFile(
-      pickedFile(),
-      booksDir: booksDir,
-      addBook: (book) async => const DbFailure(DbFailureReason.duplicate),
-    );
+  test('a book that is not added leaves no file', () async {
+    final outcomes = await service(
+      (book) async => const DbFailure(DbFailureReason.duplicate),
+    ).importPicked([pickedFile()]);
 
-    expect(id, isNull);
+    expect(outcomes.single, isNot(isA<ImportAdded>()));
     expect(booksDir.listSync(), isEmpty);
   });
 }

@@ -1,8 +1,11 @@
 import 'package:arcana_ebook_reader/main.dart';
+import 'package:arcana_ebook_reader/settings/app_prefs.dart';
 import 'package:arcana_ebook_reader/theme/app_theme.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
 /// A 48 px status bar. The test view runs at 1x, because the framework looks
 /// for the status bar style at half the physical padding, and the test render
@@ -55,6 +58,80 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(Theme.of(probe).colorScheme.brightness, Brightness.light);
+    });
+
+    testWidgets('applies a changed appearance at once (R4)', (
+      WidgetTester tester,
+    ) async {
+      late BuildContext probe;
+      tester.platformDispatcher.platformBrightnessTestValue = Brightness.light;
+      addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+      final ValueNotifier<ThemeMode> mode = ValueNotifier<ThemeMode>(
+        ThemeMode.system,
+      );
+      addTearDown(mode.dispose);
+
+      await tester.pumpWidget(
+        ArcanaEbookReader(
+          navigatorKey: GlobalKey<NavigatorState>(),
+          themeMode: mode,
+          home: Builder(
+            builder: (BuildContext context) {
+              probe = context;
+              return const SizedBox.shrink();
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(Theme.of(probe).colorScheme.brightness, Brightness.light);
+
+      mode.value = ThemeMode.dark;
+      await tester.pumpAndSettle();
+
+      expect(
+        tester.widget<MaterialApp>(find.byType(MaterialApp)).themeMode,
+        ThemeMode.dark,
+      );
+      expect(Theme.of(probe).colorScheme.brightness, Brightness.dark);
+
+      mode.value = ThemeMode.light;
+      tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+      await tester.pumpAndSettle();
+
+      expect(Theme.of(probe).colorScheme.brightness, Brightness.light);
+    });
+
+    testWidgets('opens on a saved Dark after a restart (R4)', (
+      WidgetTester tester,
+    ) async {
+      late BuildContext probe;
+      tester.platformDispatcher.platformBrightnessTestValue = Brightness.light;
+      addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+      SharedPreferencesAsyncPlatform.instance =
+          InMemorySharedPreferencesAsync.empty();
+
+      final AppPrefs? first = await tester.runAsync(AppPrefs.load);
+      await tester.runAsync(() => first!.setThemeMode(ThemeMode.dark));
+      // A second load reads what the first one saved, as a restart does.
+      final AppPrefs? second = await tester.runAsync(AppPrefs.load);
+
+      await tester.pumpWidget(
+        ArcanaEbookReader(
+          navigatorKey: GlobalKey<NavigatorState>(),
+          themeMode: second!.themeModeListenable,
+          home: Builder(
+            builder: (BuildContext context) {
+              probe = context;
+              return const SizedBox.shrink();
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(second.themeMode, ThemeMode.dark);
+      expect(Theme.of(probe).colorScheme.brightness, Brightness.dark);
     });
 
     testWidgets('paints the surface behind the routes', (

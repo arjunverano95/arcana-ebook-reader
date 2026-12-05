@@ -1,573 +1,567 @@
-import 'dart:typed_data';
+import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:arcana_ebook_reader/env.dart';
 import 'package:arcana_ebook_reader/models/Book.dart';
-import 'package:arcana_ebook_reader/util/customColors.dart';
-import 'package:arcana_ebook_reader/widgets/bookTile.dart';
+import 'package:arcana_ebook_reader/settings/app_prefs.dart';
+import 'package:arcana_ebook_reader/stores/bookstore.dart';
+import 'package:arcana_ebook_reader/theme/app_theme.dart';
+import 'package:arcana_ebook_reader/widgets/book_actions_sheet.dart';
+import 'package:arcana_ebook_reader/widgets/book_card.dart';
+import 'package:arcana_ebook_reader/widgets/ebookReader.dart';
 import 'package:arcana_ebook_reader/widgets/importBooks.dart';
-import 'package:arcana_ebook_reader/widgets/loading_overlay.dart';
 import 'package:flutter_mobx/flutter_mobx.dart';
-import 'package:flutter_screenutil/flutter_screenutil.dart';
-import 'package:flutter_staggered_animations/flutter_staggered_animations.dart';
 import 'package:material_ui/material_ui.dart';
 
-class Library extends StatelessWidget {
+/// Which books the Library lists.
+enum LibraryFilter { all, favorites }
+
+/// The widest a grid cell is aimed at, in logical pixels. A phone gets two
+/// columns, and a wider screen gets more.
+const double _gridCellTarget = 180;
+
+/// How many skeleton tiles stand in for the books while they load.
+const int _skeletonCount = 6;
+
+/// The user's books: a cover grid or a list, with search, a sort menu, an
+/// All / Favorites filter and an Import button.
+///
+/// The named parameters after the filter are seams for tests. Each defaults to
+/// the app's own.
+class Library extends StatefulWidget {
+  const Library({
+    super.key,
+    this.initialSearchQuery,
+    this.initialFilter = LibraryFilter.all,
+    this.store,
+    this.prefs,
+    this.openBook,
+    this.importBooks,
+  });
+
+  /// Text the search starts with, such as Home's search.
   final String? initialSearchQuery;
-  const Library({super.key, this.initialSearchQuery});
+
+  /// The filter the Library opens on. It isn't saved.
+  final LibraryFilter initialFilter;
+
+  final Bookstore? store;
+  final AppPrefs? prefs;
+  final Future<void> Function(Book book)? openBook;
+  final Future<void> Function()? importBooks;
+
   @override
-  Widget build(BuildContext context) {
-    return LibraryBody(initialSearchQuery: initialSearchQuery);
-  }
+  State<Library> createState() => _LibraryState();
 }
 
-class LibraryBody extends StatefulWidget {
-  final String? initialSearchQuery;
-  const LibraryBody({super.key, this.initialSearchQuery});
-  @override
-  LibraryBodyState createState() => LibraryBodyState();
-}
+class _LibraryState extends State<Library> {
+  late final TextEditingController _search;
+  late LibraryFilter _filter;
+  late LibraryView _view;
+  late LibrarySort _sort;
 
-class LibraryBodyState extends State<LibraryBody> {
-  LibraryBodyState();
-  String _sort = "asc";
-  bool _isGridView = false;
-  String _searchQuery = "";
-  final TextEditingController _searchController = TextEditingController();
+  Bookstore get _store => widget.store ?? env.bookstore;
+  AppPrefs get _prefs => widget.prefs ?? env.prefs;
 
   @override
   void initState() {
     super.initState();
-    // Initialize search query if provided
-    if (widget.initialSearchQuery != null) {
-      _searchQuery = widget.initialSearchQuery!;
-      _searchController.text = widget.initialSearchQuery!;
-    }
+    _search = TextEditingController(text: widget.initialSearchQuery);
+    _filter = widget.initialFilter;
+    _view = _prefs.libraryView;
+    _sort = _prefs.librarySort;
   }
 
   @override
   void dispose() {
-    _searchController.dispose();
+    _search.dispose();
     super.dispose();
   }
 
-  List<Book> _getFilteredBooks() {
-    List<Book> books = List.from(env.bookstore.books);
-
-    // Apply search filter
-    if (_searchQuery.isNotEmpty) {
-      books = books.where((book) {
-        return book.title.toLowerCase().contains(_searchQuery.toLowerCase()) ||
-            book.author.toLowerCase().contains(_searchQuery.toLowerCase());
-      }).toList();
-    }
-
-    // Apply sorting
-    if (_sort == "asc") {
-      books.sort((a, b) => a.title.compareTo(b.title));
-    } else if (_sort == "desc") {
-      books.sort((a, b) => b.title.compareTo(a.title));
-    } else if (_sort == "recent") {
-      books.sort((a, b) => b.addedDate.compareTo(a.addedDate));
-    }
-
-    return books;
+  void _setSort(LibrarySort sort) {
+    setState(() => _sort = sort);
+    unawaited(_prefs.setLibrarySort(sort));
   }
 
-  Widget _buildSearchBar() {
-    return Container(
-      margin: EdgeInsets.all(16.w),
-      decoration: BoxDecoration(
-        color: CustomColors.backgroundSecondary,
-        borderRadius: BorderRadius.circular(12.r),
-        border: Border.all(color: CustomColors.divider),
+  void _setView(LibraryView view) {
+    setState(() => _view = view);
+    unawaited(_prefs.setLibraryView(view));
+  }
+
+  void _clearSearch() {
+    _search.clear();
+    setState(() {});
+  }
+
+  void _open(Book book) {
+    unawaited((widget.openBook ?? readEbook)(book));
+  }
+
+  void _import() {
+    unawaited((widget.importBooks ?? showImportDialog)());
+  }
+
+  void _actions(Book book) {
+    final Bookstore store = _store;
+    unawaited(
+      showBookActionsSheet(
+        context,
+        book: book,
+        setFavorite: store.setFavorite,
+        deleteBook: store.deleteBook,
       ),
-      child: TextField(
-        controller: _searchController,
-        decoration: InputDecoration(
-          hintText: 'Search books...',
-          hintStyle: TextStyle(
-            color: CustomColors.textTertiary,
-            fontSize: 14.sp,
-          ),
-          prefixIcon: Icon(
-            Icons.search_rounded,
-            color: CustomColors.textSecondary,
-            size: 20.sp,
-          ),
-          suffixIcon: _searchQuery.isNotEmpty
-              ? IconButton(
-                  icon: Icon(
-                    Icons.clear_rounded,
-                    color: CustomColors.textSecondary,
-                    size: 20.sp,
-                  ),
-                  onPressed: () {
-                    _searchController.clear();
-                    setState(() {
-                      _searchQuery = "";
-                    });
-                  },
-                )
-              : null,
-          border: InputBorder.none,
-          contentPadding: EdgeInsets.symmetric(
-            horizontal: 16.w,
-            vertical: 12.h,
-          ),
+    );
+  }
+
+  /// The books to show: the filter and the search applied, then the sort.
+  List<Book> _visible(List<Book> all) {
+    final String query = _search.text.trim().toLowerCase();
+    final List<Book> shown = all.where((Book book) {
+      if (_filter == LibraryFilter.favorites && book.isFavorite != 1) {
+        return false;
+      }
+      if (query.isEmpty) return true;
+      return book.title.toLowerCase().contains(query) ||
+          displayAuthor(book.author).toLowerCase().contains(query);
+    }).toList();
+    shown.sort(_comparatorFor(_sort));
+    return shown;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final Bookstore store = _store;
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Library'),
+        actions: <Widget>[_SortMenu(selected: _sort, onSelected: _setSort)],
+      ),
+      body: SafeArea(
+        child: Observer(
+          builder: (BuildContext context) {
+            // The list is worked out here, inside the Observer, so a store
+            // change (a delete, a favourite, a new import) rebuilds it.
+            final List<Book> all = store.books;
+            final List<Book> visible = _visible(all);
+            return CustomScrollView(
+              slivers: <Widget>[
+                ..._slivers(context, all, visible, loading: store.isLoading),
+              ],
+            );
+          },
         ),
-        style: TextStyle(color: CustomColors.textPrimary, fontSize: 14.sp),
-        onChanged: (value) {
-          setState(() {
-            _searchQuery = value;
-          });
+      ),
+      floatingActionButton: Observer(
+        builder: (BuildContext context) {
+          if (store.books.isEmpty) return const SizedBox.shrink();
+          return FloatingActionButton.extended(
+            onPressed: _import,
+            icon: const Icon(Icons.add),
+            label: const Text('Import'),
+          );
         },
       ),
     );
   }
 
-  Widget _buildSortOptions() {
-    return Container(
-      margin: EdgeInsets.symmetric(horizontal: 16.w),
-      child: Row(
-        children: [
-          Text(
-            'Sort by:',
-            style: TextStyle(
-              color: CustomColors.textSecondary,
-              fontSize: 14.sp,
-              fontWeight: FontWeight.w500,
-            ),
-          ),
-          SizedBox(width: 8.w),
-          Expanded(
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  _buildSortChip('Title A-Z', 'asc'),
-                  SizedBox(width: 8.w),
-                  _buildSortChip('Title Z-A', 'desc'),
-                  SizedBox(width: 8.w),
-                  _buildSortChip('Recently Added', 'recent'),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildSortChip(String label, String value) {
-    final isSelected = _sort == value;
-    return FilterChip(
-      label: Text(
-        label,
-        style: TextStyle(
-          color: isSelected
-              ? CustomColors.textOnPrimary
-              : CustomColors.textSecondary,
-          fontSize: 12.sp,
-          fontWeight: FontWeight.w500,
-        ),
-      ),
-      selected: isSelected,
-      selectedColor: CustomColors.primary,
-      backgroundColor: CustomColors.backgroundSecondary,
-      side: BorderSide(
-        color: isSelected ? CustomColors.primary : CustomColors.divider,
-      ),
-      onSelected: (selected) {
-        setState(() {
-          _sort = value;
-        });
-      },
-      checkmarkColor: CustomColors.textOnPrimary,
-      padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 4.h),
-    );
-  }
-
-  Widget _buildViewToggle() {
-    return Container(
-      margin: EdgeInsets.symmetric(horizontal: 16.w, vertical: 8.h),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Text(
-            '${_getFilteredBooks().length} books',
-            style: TextStyle(
-              color: CustomColors.textSecondary,
-              fontSize: 14.sp,
-            ),
-          ),
-          Container(
-            decoration: BoxDecoration(
-              color: CustomColors.backgroundSecondary,
-              borderRadius: BorderRadius.circular(8.r),
-              border: Border.all(color: CustomColors.divider),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                _buildToggleButton(
-                  icon: Icons.view_list_rounded,
-                  isSelected: !_isGridView,
-                  onPressed: () => setState(() => _isGridView = false),
-                ),
-                _buildToggleButton(
-                  icon: Icons.grid_view_rounded,
-                  isSelected: _isGridView,
-                  onPressed: () => setState(() => _isGridView = true),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildToggleButton({
-    required IconData icon,
-    required bool isSelected,
-    required VoidCallback onPressed,
+  List<Widget> _slivers(
+    BuildContext context,
+    List<Book> all,
+    List<Book> visible, {
+    required bool loading,
   }) {
-    return InkWell(
-      onTap: onPressed,
-      borderRadius: BorderRadius.circular(8.r),
-      child: Container(
-        padding: EdgeInsets.all(8.w),
-        decoration: BoxDecoration(
-          color: isSelected ? CustomColors.primary : Colors.transparent,
-          borderRadius: BorderRadius.circular(8.r),
+    final Spacing space = context.space;
+    final EdgeInsets sideMargins = EdgeInsets.symmetric(horizontal: space.md);
+
+    if (all.isEmpty) {
+      if (loading) {
+        return <Widget>[
+          SliverPadding(
+            padding: EdgeInsets.fromLTRB(
+              space.md,
+              space.xs,
+              space.md,
+              space.md,
+            ),
+            sliver: const SliverToBoxAdapter(child: _Skeleton()),
+          ),
+        ];
+      }
+      return <Widget>[
+        _emptyState(
+          heading: 'Your library is empty',
+          line: 'Import a book to start reading.',
+          action: 'Import books',
+          onAction: _import,
         ),
-        child: Icon(
-          icon,
-          size: 18.sp,
-          color: isSelected
-              ? CustomColors.textOnPrimary
-              : CustomColors.textSecondary,
-        ),
+      ];
+    }
+
+    // Clears the Import button, whose height and margin are 56 and 16.
+    final double fabClearance = space.xxl * 2;
+    final String query = _search.text.trim();
+
+    return <Widget>[
+      SliverPadding(
+        padding: EdgeInsets.fromLTRB(space.md, space.xs, space.md, 0),
+        sliver: SliverToBoxAdapter(child: _searchBar(context)),
       ),
+      SliverPadding(
+        padding: EdgeInsets.fromLTRB(space.md, space.sm, space.md, space.sm),
+        sliver: SliverToBoxAdapter(child: _controls(context, visible.length)),
+      ),
+      if (visible.isEmpty)
+        if (query.isNotEmpty)
+          _emptyState(
+            heading: 'No books match "$query"',
+            line: 'Try another title or author.',
+            action: 'Clear search',
+            onAction: _clearSearch,
+            bottomInset: fabClearance,
+          )
+        else
+          _emptyState(
+            heading: 'No favorites yet',
+            line: "Open a book's menu and choose Favorite.",
+            action: 'Show all books',
+            onAction: () => setState(() => _filter = LibraryFilter.all),
+            bottomInset: fabClearance,
+          )
+      else
+        SliverPadding(
+          padding: sideMargins.copyWith(bottom: fabClearance),
+          sliver: _view == LibraryView.grid
+              ? _grid(visible)
+              : _list(visible, space),
+        ),
+    ];
+  }
+
+  Widget _searchBar(BuildContext context) {
+    return SearchBar(
+      controller: _search,
+      hintText: 'Search title or author',
+      leading: const Icon(Icons.search),
+      trailing: <Widget>[
+        if (_search.text.isNotEmpty)
+          IconButton(
+            icon: const Icon(Icons.close),
+            tooltip: 'Clear search',
+            onPressed: _clearSearch,
+          ),
+      ],
+      elevation: const WidgetStatePropertyAll<double>(0),
+      onChanged: (String _) => setState(() {}),
     );
   }
 
-  Widget _buildListView(List<Book> books) {
-    return ListView.separated(
-      shrinkWrap: true,
-      primary: false,
-      physics: const NeverScrollableScrollPhysics(),
-      itemCount: books.length,
-      separatorBuilder: (context, index) => SizedBox(height: 8.h),
-      itemBuilder: (context, i) {
-        return AnimationConfiguration.staggeredList(
-          position: i,
-          duration: const Duration(milliseconds: 375),
-          child: SlideAnimation(
-            verticalOffset: 30.0,
-            child: FadeInAnimation(child: BookTile(book: books[i])),
+  Widget _controls(BuildContext context, int shown) {
+    final ThemeData theme = Theme.of(context);
+    final Spacing space = context.space;
+    return Wrap(
+      spacing: space.sm,
+      runSpacing: space.sm,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: <Widget>[
+        SegmentedButton<LibraryFilter>(
+          segments: const <ButtonSegment<LibraryFilter>>[
+            ButtonSegment<LibraryFilter>(
+              value: LibraryFilter.all,
+              label: Text('All'),
+            ),
+            ButtonSegment<LibraryFilter>(
+              value: LibraryFilter.favorites,
+              label: Text('Favorites'),
+            ),
+          ],
+          selected: <LibraryFilter>{_filter},
+          onSelectionChanged: (Set<LibraryFilter> next) {
+            setState(() => _filter = next.first);
+          },
+        ),
+        SegmentedButton<LibraryView>(
+          showSelectedIcon: false,
+          segments: const <ButtonSegment<LibraryView>>[
+            ButtonSegment<LibraryView>(
+              value: LibraryView.grid,
+              icon: Icon(Icons.grid_view),
+              tooltip: 'Grid',
+            ),
+            ButtonSegment<LibraryView>(
+              value: LibraryView.list,
+              icon: Icon(Icons.view_list),
+              tooltip: 'List',
+            ),
+          ],
+          selected: <LibraryView>{_view},
+          onSelectionChanged: (Set<LibraryView> next) => _setView(next.first),
+        ),
+        Text(
+          shown == 1 ? '1 book' : '$shown books',
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
           ),
+        ),
+      ],
+    );
+  }
+
+  Widget _grid(List<Book> books) {
+    return SliverLayoutBuilder(
+      builder: (context, constraints) {
+        final double gap = context.space.md;
+        final ({int columns, double cellWidth}) geometry = _gridGeometry(
+          constraints.crossAxisExtent,
+          gap,
+        );
+        return SliverGrid(
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: geometry.columns,
+            mainAxisExtent: BookCard.gridExtent(context, geometry.cellWidth),
+            crossAxisSpacing: gap,
+            mainAxisSpacing: gap,
+          ),
+          delegate: SliverChildBuilderDelegate((BuildContext context, int i) {
+            final Book book = books[i];
+            return BookCard(
+              key: ValueKey<String>(book.id),
+              book: book,
+              onOpen: () => _open(book),
+              onActions: () => _actions(book),
+            );
+          }, childCount: books.length),
         );
       },
     );
   }
 
-  Widget _buildGridView(List<Book> books) {
-    return GridView.builder(
-      shrinkWrap: true,
-      primary: false,
-      physics: const NeverScrollableScrollPhysics(),
-      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 2,
-        childAspectRatio: 0.65,
-        crossAxisSpacing: 12.w,
-        mainAxisSpacing: 12.h,
-      ),
+  Widget _list(List<Book> books, Spacing space) {
+    return SliverList.separated(
       itemCount: books.length,
-      itemBuilder: (context, i) {
-        return AnimationConfiguration.staggeredGrid(
-          position: i,
-          duration: const Duration(milliseconds: 375),
-          columnCount: 2,
-          child: ScaleAnimation(
-            child: FadeInAnimation(child: _buildGridBookCard(books[i])),
-          ),
+      itemBuilder: (BuildContext context, int i) {
+        final Book book = books[i];
+        return BookCard(
+          key: ValueKey<String>(book.id),
+          book: book,
+          layout: BookCardLayout.list,
+          onOpen: () => _open(book),
+          onActions: () => _actions(book),
         );
       },
+      separatorBuilder: (BuildContext context, int i) =>
+          SizedBox(height: space.xs),
     );
   }
 
-  Widget _buildGridBookCard(Book book) {
-    return InkWell(
-      onTap: () => _openBook(book),
-      borderRadius: BorderRadius.circular(12.r),
-      child: Container(
-        decoration: BoxDecoration(
-          color: CustomColors.cardBackground,
-          borderRadius: BorderRadius.circular(12.r),
-          border: Border.all(color: CustomColors.divider, width: 1),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Book cover
-            Expanded(
-              flex: 3,
-              child: Container(
-                width: double.infinity,
-                padding: EdgeInsets.all(12.w),
-                child: _buildBookCover(book),
-              ),
-            ),
-            // Book info
-            Expanded(
-              flex: 2,
-              child: Padding(
-                padding: EdgeInsets.all(12.w),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      book.title,
-                      style: TextStyle(
-                        color: CustomColors.textPrimary,
-                        fontSize: 14.sp,
-                        fontWeight: FontWeight.w600,
-                      ),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    SizedBox(height: 4.h),
-                    Text(
-                      book.author,
-                      style: TextStyle(
-                        color: CustomColors.textSecondary,
-                        fontSize: 12.sp,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    const Spacer(),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Container(
-                          padding: EdgeInsets.symmetric(
-                            horizontal: 6.w,
-                            vertical: 2.h,
-                          ),
-                          decoration: BoxDecoration(
-                            color: CustomColors.backgroundSecondary,
-                            borderRadius: BorderRadius.circular(4.r),
-                          ),
-                          child: Text(
-                            book.fileType.toUpperCase(),
-                            style: TextStyle(
-                              color: CustomColors.textSecondary,
-                              fontSize: 10.sp,
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                        ),
-                        IconButton(
-                          onPressed: () {
-                            _toggleFavorite(book);
-                          },
-                          icon: Icon(
-                            book.isFavorite == 1
-                                ? Icons.favorite_rounded
-                                : Icons.favorite_outline_rounded,
-                            size: 16.sp,
-                            color: book.isFavorite == 1
-                                ? CustomColors.error
-                                : CustomColors.textSecondary,
-                          ),
-                          padding: EdgeInsets.zero,
-                          constraints: const BoxConstraints(),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
+  Widget _emptyState({
+    required String heading,
+    required String line,
+    required String action,
+    required VoidCallback onAction,
+    double bottomInset = 0,
+  }) {
+    return SliverFillRemaining(
+      hasScrollBody: false,
+      child: Padding(
+        padding: EdgeInsets.only(bottom: bottomInset),
+        child: _EmptyState(
+          heading: heading,
+          line: line,
+          action: action,
+          onAction: onAction,
         ),
       ),
     );
   }
+}
 
-  Widget _buildBookCover(Book book) {
-    return Container(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(8.r),
-        boxShadow: [
-          BoxShadow(
-            color: CustomColors.blackWithOpacity(0.1),
-            blurRadius: 4,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(8.r),
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            Container(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    CustomColors.primaryWithOpacity(0.8),
-                    CustomColors.primaryDark,
-                  ],
-                ),
-              ),
-              child: Icon(
-                Icons.auto_stories_rounded,
-                color: CustomColors.textOnPrimaryWithOpacity(0.5),
-                size: 32.sp,
-              ),
-            ),
-            if (book.coverImageData.isNotEmpty)
-              Image.memory(
-                Uint8List.fromList(book.coverImageData),
-                fit: BoxFit.cover,
-                key: Key("cv_${book.id}"),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
+/// Columns and cell width for a grid [extent] wide with [gap] between cells.
+/// Always at least two columns.
+({int columns, double cellWidth}) _gridGeometry(double extent, double gap) {
+  final int columns = math.max(
+    2,
+    ((extent + gap) / (_gridCellTarget + gap)).floor(),
+  );
+  return (
+    columns: columns,
+    cellWidth: (extent - (columns - 1) * gap) / columns,
+  );
+}
 
-  Widget _buildEmptyState() {
-    return Container(
-      margin: EdgeInsets.all(24.w),
-      padding: EdgeInsets.all(32.w),
-      decoration: BoxDecoration(
-        color: CustomColors.backgroundSecondary,
-        borderRadius: BorderRadius.circular(16.r),
-        border: Border.all(color: CustomColors.divider, width: 1),
-      ),
-      child: Column(
-        children: [
-          Icon(
-            _searchQuery.isNotEmpty
-                ? Icons.search_off_rounded
-                : Icons.library_books_outlined,
-            size: 64.sp,
-            color: CustomColors.textTertiary,
-          ),
-          SizedBox(height: 16.h),
-          Text(
-            _searchQuery.isNotEmpty ? 'No books found' : 'No books in library',
-            style: TextStyle(
-              fontSize: 18.sp,
-              fontWeight: FontWeight.w600,
-              color: CustomColors.textPrimary,
-            ),
-          ),
-          SizedBox(height: 8.h),
-          Text(
-            _searchQuery.isNotEmpty
-                ? 'Try a different search term'
-                : 'Import your first ebook to get started',
-            style: TextStyle(
-              fontSize: 14.sp,
-              color: CustomColors.textSecondary,
-            ),
-            textAlign: TextAlign.center,
-          ),
-          if (_searchQuery.isEmpty) ...[
-            SizedBox(height: 24.h),
-            ElevatedButton.icon(
-              onPressed: () {
-                final overlay = LoadingOverlay.of(context);
-                overlay.during(showImportDialog());
-              },
-              icon: Icon(Icons.add, size: 18.sp),
-              label: Text('Import Books'),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
+/// The sort menu: an icon button that opens one item per order, with a check
+/// on the current one.
+class _SortMenu extends StatelessWidget {
+  const _SortMenu({required this.selected, required this.onSelected});
 
-  void _openBook(Book book) {
-    // TODO: Implement book opening
-  }
-
-  void _toggleFavorite(Book book) {
-    // Call the store method to update favorite status
-    env.bookstore.toggleFavorite(book.id);
-  }
+  final LibrarySort selected;
+  final ValueChanged<LibrarySort> onSelected;
 
   @override
   Widget build(BuildContext context) {
-    final overlay = LoadingOverlay.of(context);
-    final filteredBooks = _getFilteredBooks();
-
-    return SafeArea(
-      child: Scaffold(
-        backgroundColor: CustomColors.background,
-        appBar: AppBar(
-          elevation: 0,
-          backgroundColor: CustomColors.background,
-          foregroundColor: CustomColors.textPrimary,
-          leading: IconButton(
-            icon: Icon(
-              Icons.arrow_back_rounded,
-              size: 24.sp,
-              color: CustomColors.textPrimary,
-            ),
-            onPressed: () => env.navigation.pop(),
-          ),
-          title: Text(
-            'Library',
-            style: TextStyle(
-              color: CustomColors.textPrimary,
-              fontSize: 20.sp,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          actions: [
-            IconButton(
-              icon: Icon(
-                Icons.file_download_rounded,
-                size: 24.sp,
-                color: CustomColors.textPrimary,
-              ),
-              onPressed: () => overlay.during(showImportDialog()),
-            ),
-            SizedBox(width: 8.w),
-          ],
-        ),
-        body: Column(
-          children: [
-            _buildSearchBar(),
-            _buildSortOptions(),
-            SizedBox(height: 16.h),
-            _buildViewToggle(),
-            Observer(
-              builder: (_) {
-                if (filteredBooks.isEmpty) {
-                  return Container(child: _buildEmptyState());
+    return MenuAnchor(
+      builder:
+          (BuildContext context, MenuController controller, Widget? child) {
+            return IconButton(
+              icon: const Icon(Icons.sort),
+              tooltip: 'Sort',
+              onPressed: () {
+                if (controller.isOpen) {
+                  controller.close();
+                } else {
+                  controller.open();
                 }
-
-                return Expanded(
-                  child: SingleChildScrollView(
-                    padding: EdgeInsets.all(16.w),
-                    child: _isGridView
-                        ? _buildGridView(filteredBooks)
-                        : _buildListView(filteredBooks),
-                  ),
-                );
               },
+            );
+          },
+      menuChildren: <Widget>[
+        for (final LibrarySort sort in LibrarySort.values)
+          MenuItemButton(
+            leadingIcon: sort == selected
+                ? const Icon(Icons.check)
+                : const SizedBox.square(dimension: 24),
+            onPressed: () => onSelected(sort),
+            child: Text(_sortLabel(sort)),
+          ),
+      ],
+    );
+  }
+}
+
+String _sortLabel(LibrarySort sort) {
+  return switch (sort) {
+    LibrarySort.titleAsc => 'Title A–Z',
+    LibrarySort.titleDesc => 'Title Z–A',
+    LibrarySort.recentlyAdded => 'Recently added',
+    LibrarySort.recentlyRead => 'Recently read',
+    LibrarySort.author => 'Author',
+  };
+}
+
+int _byTitle(Book a, Book b) {
+  final int byName = a.title.toLowerCase().compareTo(b.title.toLowerCase());
+  return byName != 0 ? byName : a.id.compareTo(b.id);
+}
+
+/// True when [raw] is one of the values `displayAuthor` reads as no author.
+bool _authorMissing(String raw) => displayAuthor(raw) == displayAuthor(null);
+
+/// The order for [sort]. Every order breaks ties by title.
+Comparator<Book> _comparatorFor(LibrarySort sort) {
+  return switch (sort) {
+    LibrarySort.titleAsc => _byTitle,
+    LibrarySort.titleDesc => (Book a, Book b) => _byTitle(b, a),
+    LibrarySort.recentlyAdded => (Book a, Book b) {
+      final int byDate = b.addedDate.compareTo(a.addedDate);
+      return byDate != 0 ? byDate : _byTitle(a, b);
+    },
+    LibrarySort.recentlyRead => (Book a, Book b) {
+      final DateTime? readA = a.lastRead;
+      final DateTime? readB = b.lastRead;
+      if (readA == null && readB == null) return _byTitle(a, b);
+      if (readA == null) return 1;
+      if (readB == null) return -1;
+      final int byDate = readB.compareTo(readA);
+      return byDate != 0 ? byDate : _byTitle(a, b);
+    },
+    LibrarySort.author => (Book a, Book b) {
+      final bool missingA = _authorMissing(a.author);
+      final bool missingB = _authorMissing(b.author);
+      if (missingA != missingB) return missingA ? 1 : -1;
+      if (missingA) return _byTitle(a, b);
+      final int byAuthor = displayAuthor(a.author)
+          .toLowerCase()
+          .compareTo(displayAuthor(b.author).toLowerCase());
+      return byAuthor != 0 ? byAuthor : _byTitle(a, b);
+    },
+  };
+}
+
+/// Static boxes where the books will be, on the cards' own grid.
+class _Skeleton extends StatelessWidget {
+  const _Skeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final double gap = context.space.md;
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints constraints) {
+        final ({int columns, double cellWidth}) geometry = _gridGeometry(
+          constraints.maxWidth,
+          gap,
+        );
+        final double height = BookCard.gridExtent(context, geometry.cellWidth);
+        return Semantics(
+          label: 'Loading books',
+          child: ExcludeSemantics(
+            child: Wrap(
+              spacing: gap,
+              runSpacing: gap,
+              children: <Widget>[
+                for (int i = 0; i < _skeletonCount; i++)
+                  SizedBox(
+                    width: geometry.cellWidth,
+                    height: height,
+                    child: DecoratedBox(
+                      key: const ValueKey<String>('library-skeleton-tile'),
+                      decoration: ShapeDecoration(
+                        color: theme.colorScheme.surfaceContainerHighest,
+                        shape:
+                            theme.cardTheme.shape ??
+                            const RoundedRectangleBorder(),
+                      ),
+                    ),
+                  ),
+              ],
             ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// A heading, one line and one action, centred.
+class _EmptyState extends StatelessWidget {
+  const _EmptyState({
+    required this.heading,
+    required this.line,
+    required this.action,
+    required this.onAction,
+  });
+
+  final String heading;
+  final String line;
+  final String action;
+  final VoidCallback onAction;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final Spacing space = context.space;
+    return Center(
+      child: Padding(
+        padding: EdgeInsets.all(space.lg),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Text(
+              heading,
+              textAlign: TextAlign.center,
+              style: theme.textTheme.titleMedium?.copyWith(
+                color: theme.colorScheme.onSurface,
+              ),
+            ),
+            SizedBox(height: space.xxs),
+            Text(
+              line,
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+            SizedBox(height: space.md),
+            FilledButton(onPressed: onAction, child: Text(action)),
           ],
         ),
       ),

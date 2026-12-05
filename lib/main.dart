@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:arcana_ebook_reader/env.dart';
+import 'package:arcana_ebook_reader/import/open_with.dart';
 import 'package:arcana_ebook_reader/theme/app_theme.dart';
 import 'package:arcana_ebook_reader/util/routes.dart';
 import 'package:flutter/services.dart';
@@ -21,6 +24,7 @@ Future<void> main() async {
 
   await BuildEnvironment.init();
   runApp(const ArcanaEbookReader());
+  unawaited(startOpenWith());
 }
 
 class ArcanaEbookReader extends StatelessWidget {

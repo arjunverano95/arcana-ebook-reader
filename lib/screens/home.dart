@@ -1,8 +1,12 @@
+import 'dart:async';
+
 import 'package:arcana_ebook_reader/env.dart';
 import 'package:arcana_ebook_reader/extension.dart';
 import 'package:arcana_ebook_reader/models/Book.dart';
 import 'package:arcana_ebook_reader/util/customColors.dart';
-import 'package:arcana_ebook_reader/widgets/bookTile.dart';
+import 'package:arcana_ebook_reader/widgets/book_actions_sheet.dart';
+import 'package:arcana_ebook_reader/widgets/book_card.dart';
+import 'package:arcana_ebook_reader/widgets/ebookReader.dart';
 import 'package:arcana_ebook_reader/widgets/importBooks.dart';
 import 'package:arcana_ebook_reader/widgets/loading_overlay.dart';
 import 'package:flutter/services.dart';
@@ -209,13 +213,30 @@ class HomeBodyState extends State<HomeBody>
               ],
             ),
             SizedBox(height: 16.h),
-            BookTile(book: recentRead, size: CoverSize.lg),
+            BookCard(
+              book: recentRead,
+              layout: BookCardLayout.list,
+              emphasis: BookCardEmphasis.lead,
+              onOpen: () => readEbook(recentRead!),
+              onActions: () => _showActions(recentRead!),
+            ),
           ],
         ),
       );
     } else {
       return Container();
     }
+  }
+
+  void _showActions(Book book) {
+    unawaited(
+      showBookActionsSheet(
+        context,
+        book: book,
+        setFavorite: env.bookstore.setFavorite,
+        deleteBook: env.bookstore.deleteBook,
+      ),
+    );
   }
 
   Widget _buildRecentlyAdded() {
@@ -270,7 +291,12 @@ class HomeBodyState extends State<HomeBody>
                   child: SlideAnimation(
                     verticalOffset: 30.0,
                     child: FadeInAnimation(
-                      child: BookTile(book: recentAdded[i], infoOnly: true),
+                      child: BookCard(
+                        book: recentAdded[i],
+                        layout: BookCardLayout.list,
+                        onOpen: () => readEbook(recentAdded[i]),
+                        onActions: () => _showActions(recentAdded[i]),
+                      ),
                     ),
                   ),
                 );

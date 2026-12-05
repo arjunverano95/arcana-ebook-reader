@@ -1,3 +1,4 @@
+import 'package:arcana_ebook_reader/reader/position/reading_position.dart';
 import 'package:arcana_ebook_reader/reader/reader_adapter.dart';
 import 'package:arcana_ebook_reader/theme/app_theme.dart';
 import 'package:material_ui/material_ui.dart';
@@ -242,7 +243,16 @@ class _BottomBar extends StatelessWidget {
       color: theme.colorScheme.onSurfaceVariant,
     );
     final String? chapter = progress?.chapterTitle;
-    final double? total = progress?.position.totalProgression;
+    final ReadingPosition? position = progress?.position;
+    final double? total = position?.totalProgression;
+    final int? page = position?.page;
+    final int? pageCount = position?.pageCount;
+    final String? pageLabel =
+        position?.kind == ReadingPositionKind.page &&
+            page != null &&
+            pageCount != null
+        ? 'Page $page of $pageCount'
+        : null;
 
     return Material(
       key: const Key('reader-bottom-bar'),
@@ -266,6 +276,17 @@ class _BottomBar extends StatelessWidget {
                       style: style,
                     ),
             ),
+            if (pageLabel != null) ...<Widget>[
+              SizedBox(width: space.md),
+              Flexible(
+                child: Text(
+                  pageLabel,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: style,
+                ),
+              ),
+            ],
             if (total != null) ...<Widget>[
               SizedBox(width: space.md),
               Text('${(total * 100).round()}%', style: style),

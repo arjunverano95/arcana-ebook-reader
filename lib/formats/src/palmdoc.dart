@@ -5,12 +5,13 @@ import 'epub_writer.dart';
 import 'errors.dart';
 import 'model.dart';
 import 'pdb.dart';
+import 'text/codecs.dart';
 import 'txt.dart';
 
 /// PalmDOC book (PDB type TEXtREAd) → EPUB 3 via the TXT pipeline. Record
 /// 0: compression u16@0, text length u32@4, record count u16@8.
 ({BookMetadata meta, List<NavPoint> toc}) palmDocToEpub(PdbFile pdb, EpubWriter w,
-    {required String fallbackTitle, required List<String> warnings}) {
+    {required String fallbackTitle, required List<String> warnings, TextCodec? encoding}) {
   final r0 = Bin(pdb.record(0), 'PalmDOC header');
   final compression = r0.u16(0), textLength = r0.u32(4), count = r0.u16(8);
   if (compression == 17480) {
@@ -38,7 +39,7 @@ import 'txt.dart';
     if (sample.length >= 192 * 1024) break;
   }
   return textToEpub(records(), sample.takeBytes(), w,
-      fallbackTitle: fallbackTitle, warnings: warnings, title: pdb.displayName);
+      fallbackTitle: fallbackTitle, warnings: warnings, title: pdb.displayName, encoding: encoding);
 }
 
 /// PalmDOC LZ77 (compression type 2). Spec: MobileRead wiki "PalmDOC".

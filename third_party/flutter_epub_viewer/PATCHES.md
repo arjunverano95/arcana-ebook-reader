@@ -54,6 +54,12 @@ Internal project documentation.
 - Change: `EpubViewer` gains `final VoidCallback? onDisplayError;`. `addJavaScriptHandlers()` registers a `displayError` handler that calls it, next to the `displayed` handler.
 - Why: `epubView.js` already calls `callHandler('displayError')` when epub.js fails to display a target, but nothing in Dart listened. With a stale or bad CFI or href no relocation arrives, so the app had no way to know and fall back to another target.
 
+### 5. No touch-up for a touch on a link
+
+- File: `lib/assets/webpage/html/epubView.js`.
+- Change: in the iframe's `touchEndHandler`, a touch whose target is inside `a[href]` doesn't call `callFlutterHandler('onTouchUp', …)`. The touch-down is still sent, and the rest of the handler is unchanged.
+- Why: epub.js navigates an in-book link itself. The touch-up of the same touch also reached the app, which read it as a tap and turned the page, or toggled the chrome. Only the page knows the touch was on a link. The app treats a touch-down with no touch-up as no tap, and the next touch-down replaces it.
+
 ## Why it is vendored
 
 The package can't be configured to do any of this from outside. Arcana is offline-only and ships without INTERNET, and the book content it opens is untrusted, so the web view settings and handlers had to change at the source.
@@ -71,7 +77,7 @@ dependency_overrides:
 ## On upgrade
 
 1. Copy the new version's `lib/`, `pubspec.yaml` and `LICENSE` over this folder.
-2. Re-apply all four changes above: the `blockNetworkLoads` line, the policy file with its barrel export and the three `epub_web_view_io.dart` edits, the `href` and `locationsReady` fields in `locationPayload` and `EpubLocation`, and the `displayError` handler with `onDisplayError`.
+2. Re-apply all five changes above: the `blockNetworkLoads` line, the policy file with its barrel export and the three `epub_web_view_io.dart` edits, the `href` and `locationsReady` fields in `locationPayload` and `EpubLocation`, the `displayError` handler with `onDisplayError`, and the link check in `touchEndHandler`.
 3. Update the version in this file.
 4. Check the patch with:
 

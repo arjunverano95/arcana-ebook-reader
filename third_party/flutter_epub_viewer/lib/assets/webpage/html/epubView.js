@@ -1473,7 +1473,13 @@ function loadBook(data, opts) {
         var coords = getNormalizedTouchCoordinatesFromChanged(e);
         if (coords) {
           tapCoords = coords;
-          callFlutterHandler('onTouchUp', coords.x, coords.y);
+          // Arcana patch 5: a touch on a link is the link's (epub.js navigates
+          // it), so the app gets no touch-up and makes no tap of it.
+          var target = e.target;
+          var onLink = !!(target && target.closest && target.closest('a[href]'));
+          if (!onLink) {
+            callFlutterHandler('onTouchUp', coords.x, coords.y);
+          }
         }
       } catch (err) {
         // Ignore errors in callback

@@ -380,6 +380,28 @@ void main() {
       await _unmount(tester);
     });
 
+    testWidgets(
+      "Remove of a book that's already gone (notFound) closes the error view "
+      'and reports nothing',
+      (WidgetTester tester) async {
+        final GlobalKey<NavigatorState> navigator = await _library(tester);
+        final _Seams seams = _Seams(exists: false)
+          ..removeResult = const DbFailure<void>(DbFailureReason.notFound);
+        final ValueNotifier<bool> done = _openBook(navigator, _book(), seams);
+        await tester.pumpAndSettle();
+
+        await _confirmRemove(tester);
+
+        expect(seams.removed, <String>[_id]);
+        expect(tester.takeException(), isNull);
+        expect(find.text(_missing), findsNothing);
+        expect(find.text('library'), findsOneWidget);
+        expect(done.value, isTrue);
+
+        await _unmount(tester);
+      },
+    );
+
     testWidgets('a failed remove is reported, and the error view stays', (
       WidgetTester tester,
     ) async {

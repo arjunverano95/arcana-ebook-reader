@@ -6,6 +6,7 @@ import 'package:arcana_ebook_reader/env.dart';
 import 'package:arcana_ebook_reader/formats/formats.dart';
 import 'package:arcana_ebook_reader/models/Book.dart';
 import 'package:arcana_ebook_reader/reader/epub/epub_reader_adapter.dart';
+import 'package:arcana_ebook_reader/reader/pages/cbz_reader_adapter.dart';
 import 'package:arcana_ebook_reader/reader/pdf/pdf_reader_adapter.dart';
 import 'package:arcana_ebook_reader/reader/position/reading_position.dart';
 import 'package:arcana_ebook_reader/reader/reader_adapter.dart';
@@ -27,6 +28,10 @@ ReaderAdapter? adapterFor(Book book, ReadingPosition? initial) {
       initial: initial,
     ),
     BookFormat.pdf => PdfReaderAdapter(
+      file: File(book.filePath),
+      initial: initial,
+    ),
+    BookFormat.cbz => CbzReaderAdapter(
       file: File(book.filePath),
       initial: initial,
     ),

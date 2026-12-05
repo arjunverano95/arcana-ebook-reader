@@ -713,12 +713,17 @@ class EpubReaderAdapter implements ReaderAdapter {
     _restoreTimer = null;
     if (_disposed || _failed || _phase == _Phase.settled) return;
     final EpubLocation? here = _lastLocation;
-    if (here != null || !_openRun) {
+    // On the open run, a timeout in the chapter phase means nothing in the href
+    // has shown, so whatever is on screen is outside it: take the start.
+    final bool chapterNeverShown =
+        _openRun && _phase == _Phase.chapter && !_startFallbackUsed;
+    if (!chapterNeverShown && (here != null || !_openRun)) {
       _settle(here);
       return;
     }
-    // Nothing is on screen, and the spinner stays up while the next fallback
-    // is tried: the href, then the start. A timeout is never a load error.
+    // Nothing usable is on screen, and the spinner stays up while the next
+    // fallback is tried: the href, then the start. A timeout is never a load
+    // error.
     if (!_startFallbackUsed) {
       if (_phase == _Phase.target &&
           _plan.kind == RestoreKind.cfi &&

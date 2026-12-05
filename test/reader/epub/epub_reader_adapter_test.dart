@@ -791,6 +791,50 @@ void main() {
       await _close(tester, reader);
     });
 
+    testWidgets('a stale page then an href that never relocates shows the '
+        'start under the spinner', (WidgetTester tester) async {
+      final _Reader reader = _open(
+        const ReadingPosition.epub(cfi: _savedCfi, href: _ch2, progression: 0),
+      );
+      // The cfi shows a page outside the saved href: stale, so the href is shown.
+      reader.adapter.handleRelocated(_loc(href: _ch3, page: 1));
+      await tester.pump();
+      expect(reader.calls, <String>['display $_ch2']);
+      expect(reader.ready, isFalse);
+
+      // The href never relocates: the stale page isn't settled on, the start is.
+      await tester.pump(const Duration(seconds: 11));
+      expect(reader.calls, <String>['display $_ch2', 'display 0']);
+      expect(reader.ready, isFalse);
+      expect(reader.emitted, isEmpty);
+      expect(reader.errors, isEmpty);
+
+      reader.adapter.handleRelocated(_loc(href: _ch1, progress: 0));
+      await tester.pump();
+
+      expect(reader.ready, isTrue);
+      expect(reader.emitted.single.position.href, _ch1);
+      expect(reader.errors, isEmpty);
+
+      await _close(tester, reader);
+    });
+
+    testWidgets('a goTo whose href never shows still settles on the page that '
+        'was there', (WidgetTester tester) async {
+      final _Reader reader = await _settledReader(tester);
+
+      await reader.adapter.goTo(
+        const ReadingPosition.epub(href: _ch3, progression: 0.5),
+      );
+      await tester.pump(const Duration(seconds: 11));
+
+      expect(reader.calls, <String>['display $_ch3'], reason: 'no display 0');
+      expect(reader.emitted.single.position.href, _ch2);
+      expect(reader.errors, isEmpty);
+
+      await _close(tester, reader);
+    });
+
     testWidgets('with no href the timeout shows the start under the spinner', (
       WidgetTester tester,
     ) async {

@@ -9,7 +9,6 @@ import 'package:arcana_ebook_reader/theme/app_theme.dart';
 import 'package:arcana_ebook_reader/widgets/import_progress_sheet.dart';
 import 'package:arcana_ebook_reader/widgets/loading_overlay.dart';
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -110,24 +109,18 @@ void main() {
 
   Future<void> open(Book book) async => opened.add(book);
 
-  Future<void> pumpApp(WidgetTester tester, {bool screenUtil = false}) async {
-    final app = MaterialApp(
-      navigatorKey: key,
-      theme: buildTheme(Brightness.light),
-      home: Builder(
-        builder: (ctx) {
-          homeContext = ctx;
-          return const Scaffold(body: Text('home'));
-        },
-      ),
-    );
+  Future<void> pumpApp(WidgetTester tester) async {
     await tester.pumpWidget(
-      screenUtil
-          ? ScreenUtilInit(
-              designSize: const Size(750, 1334),
-              builder: (_, _) => app,
-            )
-          : app,
+      MaterialApp(
+        navigatorKey: key,
+        theme: buildTheme(Brightness.light),
+        home: Builder(
+          builder: (ctx) {
+            homeContext = ctx;
+            return const Scaffold(body: Text('home'));
+          },
+        ),
+      ),
     );
   }
 
@@ -280,7 +273,7 @@ void main() {
   testWidgets('under the loading overlay the summary outlives the loader', (
     tester,
   ) async {
-    await pumpApp(tester, screenUtil: true);
+    await pumpApp(tester);
     final done = LoadingOverlay.of(homeContext).during(
       importWithProgress(
         navigator: key.currentState!,

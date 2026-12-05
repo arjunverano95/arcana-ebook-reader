@@ -1,6 +1,4 @@
-import 'package:arcana_ebook_reader/screens/favorites.dart';
-import 'package:arcana_ebook_reader/screens/home.dart';
-import 'package:arcana_ebook_reader/screens/library.dart';
+import 'package:arcana_ebook_reader/screens/app_shell.dart';
 import 'package:material_ui/material_ui.dart';
 
 Route<dynamic> generateRoute(RouteSettings settings) {
@@ -8,21 +6,9 @@ Route<dynamic> generateRoute(RouteSettings settings) {
     case 'home':
       return MaterialPageRoute(
         settings: settings,
-        builder: (context) => const Home(),
+        builder: (context) => const AppShell(),
       );
 
-    case 'favorites':
-      return MaterialPageRoute(
-        settings: settings,
-        builder: (context) => const FavoritesScreen(),
-      );
-
-    case 'library':
-      final String? searchQuery = settings.arguments as String?;
-      return MaterialPageRoute(
-        settings: settings,
-        builder: (context) => Library(initialSearchQuery: searchQuery),
-      );
     default:
       return MaterialPageRoute(
         builder: (context) => const SafeArea(

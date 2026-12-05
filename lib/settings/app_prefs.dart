@@ -1,4 +1,6 @@
 import 'package:arcana_ebook_reader/util/log.dart';
+import 'package:flutter/foundation.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// How the Library lays its books out.
@@ -13,7 +15,12 @@ enum LibrarySort { titleAsc, titleDesc, recentlyAdded, recentlyRead, author }
 /// Load it once with [load]. When storage is unavailable it still works, and
 /// keeps its values for the session only.
 class AppPrefs {
-  AppPrefs._(this._store, this._libraryView, this._librarySort);
+  AppPrefs._(
+    this._store,
+    this._libraryView,
+    this._librarySort,
+    ThemeMode themeMode,
+  ) : _themeMode = ValueNotifier<ThemeMode>(themeMode);
 
   static const String _tag = 'AppPrefs';
 
@@ -23,14 +30,22 @@ class AppPrefs {
   /// The key the Library's sort choice is stored under.
   static const String librarySortKey = 'library.sort';
 
+  /// The key the app's theme mode is stored under.
+  static const String themeModeKey = 'appearance.theme';
+
   /// Every key this class may read or write. Add a new key here too.
-  static const Set<String> _allowList = {libraryViewKey, librarySortKey};
+  static const Set<String> _allowList = {
+    libraryViewKey,
+    librarySortKey,
+    themeModeKey,
+  };
 
   /// The stored values, or null when storage could not be opened.
   final SharedPreferencesWithCache? _store;
 
   LibraryView _libraryView;
   LibrarySort _librarySort;
+  final ValueNotifier<ThemeMode> _themeMode;
 
   /// Opens the stored preferences. Never throws: when storage fails it logs
   /// the error and returns defaults that live in memory only.
@@ -46,10 +61,16 @@ class AppPrefs {
         store,
         _read(store, libraryViewKey, LibraryView.values, LibraryView.grid),
         _read(store, librarySortKey, LibrarySort.values, LibrarySort.titleAsc),
+        _read(store, themeModeKey, ThemeMode.values, ThemeMode.system),
       );
     } catch (error, stack) {
       logError(_tag, error, stack);
-      return AppPrefs._(null, LibraryView.grid, LibrarySort.titleAsc);
+      return AppPrefs._(
+        null,
+        LibraryView.grid,
+        LibrarySort.titleAsc,
+        ThemeMode.system,
+      );
     }
   }
 
@@ -75,6 +96,12 @@ class AppPrefs {
   /// The Library's sort order. Title A to Z until the user picks another.
   LibrarySort get librarySort => _librarySort;
 
+  /// How the app picks light or dark. Follows the system until the user picks.
+  ThemeMode get themeMode => _themeMode.value;
+
+  /// Changes whenever [themeMode] does, so the app can follow it.
+  ValueListenable<ThemeMode> get themeModeListenable => _themeMode;
+
   /// Saves the Library's layout. The new value is kept for the session even
   /// when the write fails.
   Future<void> setLibraryView(LibraryView value) {
@@ -87,6 +114,13 @@ class AppPrefs {
   Future<void> setLibrarySort(LibrarySort value) {
     _librarySort = value;
     return _write(librarySortKey, value.name);
+  }
+
+  /// Saves the theme mode. The new value is kept for the session even when
+  /// the write fails.
+  Future<void> setThemeMode(ThemeMode value) {
+    _themeMode.value = value;
+    return _write(themeModeKey, value.name);
   }
 
   Future<void> _write(String key, String value) async {

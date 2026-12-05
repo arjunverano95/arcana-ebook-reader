@@ -165,12 +165,7 @@ void main() {
     });
 
     test('gives nothing for any other type, known or not', () {
-      for (final String type in <String>[
-        'cbz',
-        'docx',
-        'EPUB',
-        '',
-      ]) {
+      for (final String type in <String>['docx', 'EPUB', '']) {
         expect(adapterFor(_book(fileType: type), null), isNull, reason: type);
       }
     });

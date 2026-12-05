@@ -8,8 +8,8 @@ import 'src/file_source.dart';
 import 'src/zip_reader.dart';
 
 /// The most one comic page may inflate to when it is read for the reader.
-/// A page over this is refused with [ImportErrorKind.tooLarge], the same limit
-/// a ZIP bomb meets in the importer.
+/// A page over this is refused with [ImportErrorKind.tooLarge], so a ZIP bomb
+/// cannot exhaust memory.
 const int maxCbzPageBytes = 64 << 20;
 
 /// Runs [f] with the comic archive at [file] open, and closes it on every path.

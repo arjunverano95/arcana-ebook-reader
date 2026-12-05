@@ -4,8 +4,12 @@ import 'package:arcana_ebook_reader/util/navigation.dart';
 
 import 'stores/bookstore.dart';
 
-BuildEnvironment get env => _env;
-late BuildEnvironment _env;
+BuildEnvironment get env => _env!;
+
+/// The environment, or null before [BuildEnvironment.init] has run, as in
+/// widget tests.
+BuildEnvironment? get envOrNull => _env;
+BuildEnvironment? _env;
 
 class BuildEnvironment {
   /// The backend server.
@@ -30,11 +34,12 @@ class BuildEnvironment {
     await DatabaseService.initialize();
 
     //Get env Config
-    _env = BuildEnvironment._init(
+    final BuildEnvironment environment = BuildEnvironment._init(
       bookstore: Bookstore(),
       navigation: Navigation(),
       prefs: await prefsLoad,
     );
-    await _env.bookstore.getBooks();
+    _env = environment;
+    await environment.bookstore.getBooks();
   }
 }

@@ -97,6 +97,9 @@ class ConvertedReaderAdapter implements ReaderAdapter {
   final String? contentHash;
   final int? converterVersion;
 
+  /// The position the book opens at.
+  ReadingPosition? get initial => _initial;
+
   final ReadingPosition? _initial;
   final Future<Directory> Function() _convertedDir;
   final EnsureConvertedFn _ensure;

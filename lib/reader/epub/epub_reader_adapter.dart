@@ -40,6 +40,13 @@ abstract class EpubNavigator {
   /// from the theme stays in the sections already rendered until this runs.
   /// epub.js then shows its own location start again: one relocation.
   Future<void> rerender();
+
+  /// The text between [startCfi] and [endCfi], or null when the viewer gives
+  /// none. A re-anchor asks for the text from its anchor to the end of the
+  /// page it landed on: when that is blank, the anchor is the whitespace that
+  /// ends the page before. An anchor after the page's end gives a collapsed
+  /// range, and so `''`.
+  Future<String?> textBetween(String startCfi, String endCfi);
 }
 
 /// The [EpubNavigator] over the viewer's [EpubController].
@@ -78,6 +85,10 @@ class EpubControllerNavigator implements EpubNavigator {
   /// makes epub.js clear the views and display its location again.
   @override
   Future<void> rerender() => _controller.setFlow(flow: EpubFlow.paginated);
+
+  @override
+  Future<String?> textBetween(String startCfi, String endCfi) async =>
+      (await _controller.extractText(startCfi: startCfi, endCfi: endCfi)).text;
 }
 
 /// The CSS the reader adds to every section, as the viewer's `customCss`: a
@@ -368,8 +379,17 @@ class EpubReaderAdapter implements ReaderAdapter {
   /// screen.
   Future<void>? _open;
 
-  /// Completes when the restore or goTo under way settles, or the book fails.
+  /// Completes when the restore or goTo under way settles, the book fails,
+  /// or the adapter is disposed.
   Completer<void>? _settleWaiter;
+
+  /// Completes when the page a re-anchor stepped to is reported, the book
+  /// fails, or the adapter is disposed.
+  Completer<void>? _relocationWaiter;
+
+  /// The start CFI of the page that step left. A repeat of it isn't the new
+  /// page.
+  String? _steppedFrom;
 
   // The current restore, or goTo.
   late RestorePlan _plan;
@@ -516,6 +536,9 @@ class EpubReaderAdapter implements ReaderAdapter {
     _loadErrors.close();
     _taps.close();
     _selecting.dispose();
+    // A send waiting on the viewer stops, and sends nothing more.
+    _wakeSettleWaiter();
+    _wakeRelocationWaiter();
   }
 
   // The viewer's callbacks.
@@ -544,8 +567,8 @@ class EpubReaderAdapter implements ReaderAdapter {
   /// The first one starts the open. The viewer drops the CSS it was given at
   /// load (it registers the theme again without it before the first section
   /// renders), so the settings go out now, and that changes the layout. Once
-  /// the restore settles, the open position is shown again through [goTo],
-  /// and [ready] waits for that.
+  /// the restore settles, the open position is shown again and checked (see
+  /// [_reanchor]), and [ready] waits for that.
   void handleEpubLoaded() {
     if (_disposed || _loaded) return;
     _loaded = true;
@@ -561,11 +584,7 @@ class EpubReaderAdapter implements ReaderAdapter {
       await _applyToViewer(settings, keepPlace: false);
       await _ready.future;
       final ReadingPosition? initial = _initial;
-      if (initial == null || _disposed || _failed) return;
-      final Completer<void> settled = _settleWaiter = Completer<void>();
-      await goTo(initial);
-      await settled.future;
-      _anchor = initial;
+      if (initial != null) await _reanchor(initial);
     } catch (error, stack) {
       _report(error, stack, 'while opening the book at its place');
     } finally {
@@ -605,8 +624,9 @@ class EpubReaderAdapter implements ReaderAdapter {
   /// the start CFI again in the same layout can land a page early. A layout
   /// change (font size, line height, margin, typeface, or the width the
   /// inset was worked out at) also lays the views out again and, with
-  /// [keepPlace], shows the anchor again through [goTo]. Each step's error
-  /// is reported, and the next step still runs.
+  /// [keepPlace], re-anchors (see [_reanchor]), so the next change waits for
+  /// the anchor's page. Each step's error is reported, and the next step
+  /// still runs.
   Future<void> _applyToViewer(
     ReadingSettings settings, {
     required bool keepPlace,
@@ -645,12 +665,74 @@ class EpubReaderAdapter implements ReaderAdapter {
     }
     if (anchor == null || _disposed) return;
     try {
-      await goTo(anchor);
+      await _reanchor(anchor);
     } catch (error, stack) {
       _report(error, stack, "while keeping the reader's place");
     }
-    // goTo clears the anchor. The next change in this run keeps the same one.
-    _anchor = anchor;
+  }
+
+  /// Shows [anchor] again through [goTo], waits for it to settle, then checks
+  /// that the page holds the anchor's text.
+  ///
+  /// An epub.js page start is mostly the whitespace before the page's first
+  /// word, and displaying it again can land on the page before, which that
+  /// whitespace ends. So when no text lies between the anchor and the end of
+  /// the page shown, it steps one page on and waits for that page (at most
+  /// [restoreTimeout]), so a late report of it is never taken for the next
+  /// goTo's page. There is no check when the reader or a newer layout change
+  /// has moved on, when the anchor has no CFI, when the page shown isn't in
+  /// the anchor's chapter (the goTo fell back), or when it is the chapter's
+  /// last.
+  Future<void> _reanchor(ReadingPosition anchor) async {
+    if (_disposed || _failed) return;
+    final Completer<void> settled = _settleWaiter = Completer<void>();
+    try {
+      await goTo(anchor);
+    } finally {
+      // goTo clears the anchor; the next change in this run keeps the same
+      // one. A touch during the wait clears it again.
+      _anchor = anchor;
+    }
+    await settled.future;
+    final EpubLocation? location = _lastLocation;
+    final String? cfi = anchor.cfi;
+    final String? href = anchor.href;
+    final String? shown = location?.href;
+    if (!_stillAnchoring(anchor) || location == null || cfi == null) return;
+    // Another chapter: the goTo fell back to an href or the start.
+    if (href == null || shown == null || _hrefPath(shown) != _hrefPath(href)) {
+      return;
+    }
+    final int? page = location.chapterPage;
+    final int? pages = location.chapterTotalPages;
+    if (page == null || pages == null || page >= pages) return;
+    final String? text;
+    try {
+      text = await _navigator.textBetween(cfi, location.endCfi);
+    } catch (error, stack) {
+      _report(error, stack, 'while checking where the reader landed');
+      return;
+    }
+    if (text == null || text.trim().isNotEmpty) return;
+    if (!_stillAnchoring(anchor)) return;
+    final Completer<void> moved = _relocationWaiter = Completer<void>();
+    _steppedFrom = location.startCfi;
+    // Not [next], which would clear the anchor.
+    _navigator.next();
+    await moved.future.timeout(restoreTimeout, onTimeout: () {});
+    if (identical(_relocationWaiter, moved)) _relocationWaiter = null;
+  }
+
+  /// Whether the re-anchor to [anchor] still owns the page: the book is open,
+  /// the reader hasn't moved since it began, and no newer layout change is
+  /// waiting (that one re-anchors, and checks, itself). A colour-only change
+  /// re-anchors nothing, so it doesn't stop the check.
+  bool _stillAnchoring(ReadingPosition anchor) {
+    if (_disposed || _failed || !identical(_anchor, anchor)) return false;
+    if (_pageWidth != _sentWidth) return false;
+    final ReadingSettings? sent = _sent;
+    final ReadingSettings? newest = _settings;
+    return sent == null || newest == null || newest.sameLayout(sent);
   }
 
   /// Where the reader is: the last position emitted, else the last page the
@@ -663,11 +745,21 @@ class EpubReaderAdapter implements ReaderAdapter {
     return ReadingPosition.epub(cfi: location.startCfi, href: location.href);
   }
 
-  /// Wakes the open, which waits for its goTo to settle.
+  /// Wakes a re-anchor, which waits for its goTo to settle.
   void _wakeSettleWaiter() {
     final Completer<void>? waiter = _settleWaiter;
     _settleWaiter = null;
     waiter?.complete();
+  }
+
+  /// Wakes a re-anchor waiting for the page it stepped to. With [location],
+  /// a repeat of the page the step left wakes nothing.
+  void _wakeRelocationWaiter([EpubLocation? location]) {
+    final Completer<void>? waiter = _relocationWaiter;
+    if (waiter == null) return;
+    if (location != null && location.startCfi == _steppedFrom) return;
+    _relocationWaiter = null;
+    waiter.complete();
   }
 
   void handleChaptersLoaded(List<EpubChapter> chapters) {
@@ -695,6 +787,7 @@ class EpubReaderAdapter implements ReaderAdapter {
   void handleRelocated(EpubLocation location) {
     if (_disposed || _failed) return;
     _lastLocation = location;
+    _wakeRelocationWaiter(location);
     if (_isReal(location)) _reportedWithLocations = true;
     switch (_phase) {
       case _Phase.settled:
@@ -995,6 +1088,7 @@ class EpubReaderAdapter implements ReaderAdapter {
     if (!_chaptersLoaded.isCompleted) _chaptersLoaded.complete();
     _loadErrors.add(error);
     _wakeSettleWaiter();
+    _wakeRelocationWaiter();
   }
 
   // Emitting.

@@ -9,6 +9,7 @@ import 'package:arcana_ebook_reader/widgets/book_card.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:mobx/mobx.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
@@ -79,7 +80,6 @@ Future<_Rig> _open(
       home: Library(
         // A new key, so a second pump builds a new screen, not an update.
         key: UniqueKey(),
-        initialSearchQuery: query,
         initialFilter: filter,
         store: fake,
         prefs: saved,
@@ -89,6 +89,10 @@ Future<_Rig> _open(
     ),
   );
   await tester.pump();
+  if (query != null) {
+    await tester.enterText(find.byType(EditableText), query);
+    await tester.pump();
+  }
   return _Rig(fake, saved, spy);
 }
 
@@ -706,6 +710,61 @@ void main() {
       expect(_titles(tester), <String>['Alpha']);
     });
 
+    testWidgets('a load error with no books offers Try again', (
+      WidgetTester tester,
+    ) async {
+      final _Rig rig = await _open(tester);
+      runInAction(() => rig.store.loadError = DbFailureReason.unknown);
+      await tester.pump();
+
+      expect(find.text("Couldn't load your library"), findsOneWidget);
+      expect(
+        find.text('Something went wrong reading your books.'),
+        findsOneWidget,
+      );
+      expect(find.text('Your library is empty'), findsNothing);
+      expect(find.byType(FloatingActionButton), findsNothing);
+
+      await tester.tap(find.widgetWithText(FilledButton, 'Try again'));
+      await tester.pump();
+
+      expect(rig.store.getBooksCalls, 1);
+
+      // A reload that succeeds clears the error and brings the books in.
+      runInAction(() => rig.store.loadError = null);
+      rig.store.seed(<Book>[_book('a', 'Alpha')]);
+      await tester.pump();
+
+      expect(find.text("Couldn't load your library"), findsNothing);
+      expect(_titles(tester), <String>['Alpha']);
+    });
+
+    testWidgets('a cleared load error falls back to the empty state', (
+      WidgetTester tester,
+    ) async {
+      final _Rig rig = await _open(tester);
+      runInAction(() => rig.store.loadError = DbFailureReason.unknown);
+      await tester.pump();
+      expect(find.text("Couldn't load your library"), findsOneWidget);
+
+      runInAction(() => rig.store.loadError = null);
+      await tester.pump();
+
+      expect(find.text("Couldn't load your library"), findsNothing);
+      expect(find.text('Your library is empty'), findsOneWidget);
+    });
+
+    testWidgets('books on screen are kept when a reload fails', (
+      WidgetTester tester,
+    ) async {
+      final _Rig rig = await _open(tester, books: <Book>[_book('a', 'Alpha')]);
+      runInAction(() => rig.store.loadError = DbFailureReason.unknown);
+      await tester.pump();
+
+      expect(find.text("Couldn't load your library"), findsNothing);
+      expect(_titles(tester), <String>['Alpha']);
+    });
+
     testWidgets('the FAB imports when the library has books', (
       WidgetTester tester,
     ) async {
@@ -758,18 +817,6 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(_titles(tester), <String>['Lost']);
-    });
-
-    testWidgets('initialSearchQuery prefills and filters', (
-      WidgetTester tester,
-    ) async {
-      await _open(tester, books: books, query: 'herbert');
-
-      expect(_titles(tester), <String>['Dune']);
-      expect(
-        tester.widget<EditableText>(find.byType(EditableText)).controller.text,
-        'herbert',
-      );
     });
 
     testWidgets('the clear button empties the search and shows every book', (

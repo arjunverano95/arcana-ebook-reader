@@ -1,0 +1,6 @@
+# The fixtures are byte-exact (CRLF and LF text, offsets inside PDFs and PDBs):
+# git must not convert their line endings. The generator stays LF on every
+# checkout because its multi-line string templates take its own line ends.
+* -text
+make_fixtures.dart text eol=lf
+README.md text eol=lf

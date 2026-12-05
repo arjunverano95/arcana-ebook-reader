@@ -6,6 +6,7 @@ import 'package:arcana_ebook_reader/env.dart';
 import 'package:arcana_ebook_reader/formats/formats.dart';
 import 'package:arcana_ebook_reader/models/Book.dart';
 import 'package:arcana_ebook_reader/reader/epub/epub_reader_adapter.dart';
+import 'package:arcana_ebook_reader/reader/pdf/pdf_reader_adapter.dart';
 import 'package:arcana_ebook_reader/reader/position/reading_position.dart';
 import 'package:arcana_ebook_reader/reader/reader_adapter.dart';
 import 'package:arcana_ebook_reader/reader/shell/reader_scaffold.dart';
@@ -21,6 +22,10 @@ typedef _BookAction = Future<DbResult<void>> Function(String id);
 ReaderAdapter? adapterFor(Book book, ReadingPosition? initial) {
   return switch (BookFormat.values.asNameMap()[book.fileType]) {
     BookFormat.epub => EpubReaderAdapter(
+      file: File(book.filePath),
+      initial: initial,
+    ),
+    BookFormat.pdf => PdfReaderAdapter(
       file: File(book.filePath),
       initial: initial,
     ),

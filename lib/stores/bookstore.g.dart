@@ -96,6 +96,96 @@ mixin _$Bookstore on BookstoreBase, Store {
     });
   }
 
+  late final _$isImportingAtom = Atom(
+    name: 'BookstoreBase.isImporting',
+    context: context,
+  );
+
+  @override
+  bool get isImporting {
+    _$isImportingAtom.reportRead();
+    return super.isImporting;
+  }
+
+  @override
+  set isImporting(bool value) {
+    _$isImportingAtom.reportWrite(value, super.isImporting, () {
+      super.isImporting = value;
+    });
+  }
+
+  late final _$importTotalAtom = Atom(
+    name: 'BookstoreBase.importTotal',
+    context: context,
+  );
+
+  @override
+  int get importTotal {
+    _$importTotalAtom.reportRead();
+    return super.importTotal;
+  }
+
+  @override
+  set importTotal(int value) {
+    _$importTotalAtom.reportWrite(value, super.importTotal, () {
+      super.importTotal = value;
+    });
+  }
+
+  late final _$importDoneAtom = Atom(
+    name: 'BookstoreBase.importDone',
+    context: context,
+  );
+
+  @override
+  int get importDone {
+    _$importDoneAtom.reportRead();
+    return super.importDone;
+  }
+
+  @override
+  set importDone(int value) {
+    _$importDoneAtom.reportWrite(value, super.importDone, () {
+      super.importDone = value;
+    });
+  }
+
+  late final _$importCurrentFileAtom = Atom(
+    name: 'BookstoreBase.importCurrentFile',
+    context: context,
+  );
+
+  @override
+  String? get importCurrentFile {
+    _$importCurrentFileAtom.reportRead();
+    return super.importCurrentFile;
+  }
+
+  @override
+  set importCurrentFile(String? value) {
+    _$importCurrentFileAtom.reportWrite(value, super.importCurrentFile, () {
+      super.importCurrentFile = value;
+    });
+  }
+
+  late final _$importOutcomesAtom = Atom(
+    name: 'BookstoreBase.importOutcomes',
+    context: context,
+  );
+
+  @override
+  List<ImportOutcome> get importOutcomes {
+    _$importOutcomesAtom.reportRead();
+    return super.importOutcomes;
+  }
+
+  @override
+  set importOutcomes(List<ImportOutcome> value) {
+    _$importOutcomesAtom.reportWrite(value, super.importOutcomes, () {
+      super.importOutcomes = value;
+    });
+  }
+
   late final _$getBooksAsyncAction = AsyncAction(
     'BookstoreBase.getBooks',
     context: context,
@@ -212,6 +302,21 @@ mixin _$Bookstore on BookstoreBase, Store {
     return _$refreshAllAsyncAction.run(() => super.refreshAll());
   }
 
+  late final _$importFilesAsyncAction = AsyncAction(
+    'BookstoreBase.importFiles',
+    context: context,
+  );
+
+  @override
+  Future<List<ImportOutcome>> importFiles(
+    List<PlatformFile> files,
+    ImportService service,
+  ) {
+    return _$importFilesAsyncAction.run(
+      () => super.importFiles(files, service),
+    );
+  }
+
   late final _$BookstoreBaseActionController = ActionController(
     name: 'BookstoreBase',
     context: context,
@@ -236,7 +341,12 @@ books: ${books},
 favoriteBooks: ${favoriteBooks},
 recentlyReadBooks: ${recentlyReadBooks},
 isLoading: ${isLoading},
-loadError: ${loadError}
+loadError: ${loadError},
+isImporting: ${isImporting},
+importTotal: ${importTotal},
+importDone: ${importDone},
+importCurrentFile: ${importCurrentFile},
+importOutcomes: ${importOutcomes}
     ''';
   }
 }

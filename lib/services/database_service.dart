@@ -1,29 +1,33 @@
-import 'dart:developer' as developer;
 import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:arcana_ebook_reader/database/content_hash.dart';
 import 'package:arcana_ebook_reader/database/database.dart' as db;
 import 'package:arcana_ebook_reader/database/db_result.dart';
+import 'package:arcana_ebook_reader/formats/formats.dart' show convertedPathFor;
+import 'package:arcana_ebook_reader/import/library_dirs.dart';
 import 'package:arcana_ebook_reader/models/Book.dart';
 import 'package:arcana_ebook_reader/reader/position/reading_position.dart';
+import 'package:arcana_ebook_reader/util/log.dart';
 import 'package:drift/drift.dart' show Value;
 
 /// The app's database calls. Every call returns a [DbResult] carrying the
 /// reason when it fails, except [deleteBook], which keeps a bool for the
 /// callers that were written against it.
 class DatabaseService {
+  static const _tag = 'DatabaseService';
+
   static db.AppDatabase? _database;
   static db.AppDatabase get database => _database!;
 
   static Future<void> initialize([db.AppDatabase? database]) async {
     _database = database ?? db.AppDatabase();
-    developer.log('Database initialized successfully', name: 'DatabaseService');
+    logInfo(_tag, 'Database initialized successfully');
   }
 
   static Future<void> close() async {
     await _database?.close();
-    developer.log('Database closed successfully', name: 'DatabaseService');
+    logInfo(_tag, 'Database closed successfully');
   }
 
   // Book operations
@@ -68,22 +72,42 @@ class DatabaseService {
 
     final result = await database.insertBook(bookData);
     if (result is DbFailure) {
-      developer.log('Error adding book: $result', name: 'DatabaseService');
+      logError(_tag, 'Error adding book: $result');
     }
     return result;
   }
 
-  /// Deletes the book's row, then its file. The file is removed after the
-  /// commit and on a best effort: the row is gone either way, so a missing or
-  /// undeletable file does not fail the result.
-  static Future<DbResult<void>> removeBook(String id) async {
+  /// Deletes the book's row, then its file, and then its converted EPUB when
+  /// it has one. The files are removed after the commit and on a best effort:
+  /// the row is gone either way, so a missing or undeletable file does not fail
+  /// the result.
+  ///
+  /// The converted folder is [convertedDir], or the app's own when null, and it
+  /// is resolved only for a converted book, so deleting any other book never
+  /// reaches `path_provider`.
+  static Future<DbResult<void>> removeBook(
+    String id, {
+    Directory? convertedDir,
+  }) async {
     final result = await database.deleteBook(id);
     switch (result) {
       case DbOk(:final value):
         await _deleteFileQuietly(value.filePath);
+        final hash = value.contentHash;
+        final version = value.converterVersion;
+        if (hash != null && version != null) {
+          try {
+            final dir = convertedDir ?? await convertedDirectory();
+            await _deleteFileQuietly(
+              convertedPathFor(hash, version, booksDir: dir.path),
+            );
+          } catch (error, stack) {
+            logError(_tag, error, stack);
+          }
+        }
         return const DbOk(null);
       case DbFailure(:final reason, :final cause):
-        developer.log('Error deleting book: $result', name: 'DatabaseService');
+        logError(_tag, 'Error deleting book: $result');
         return DbFailure(reason, cause);
     }
   }
@@ -92,6 +116,11 @@ class DatabaseService {
   /// store uses [removeBook].
   static Future<bool> deleteBook(String id) async =>
       (await removeBook(id)) is DbOk;
+
+  /// The id of the book whose content hash is [hash], or [DbOk] of null when
+  /// no book has it.
+  static Future<DbResult<String?>> findBookIdByContentHash(String hash) =>
+      guardDb(() => database.bookIdForContentHash(hash));
 
   static Future<DbResult<Book>> getBook(String id) async {
     final result = await guardDb(() => database.getBook(id));
@@ -230,10 +259,7 @@ class DatabaseService {
       final file = File(path);
       if (await file.exists()) await file.delete();
     } catch (error) {
-      developer.log(
-        'Could not delete the book file: $error',
-        name: 'DatabaseService',
-      );
+      logError(_tag, 'Could not delete the book file: $error');
     }
   }
 

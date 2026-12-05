@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:arcana_ebook_reader/reader/epub/epub_reader_screen.dart';
 import 'package:arcana_ebook_reader/reader/position/reading_position.dart';
@@ -23,6 +24,18 @@ abstract class EpubNavigator {
   void toProgressPercentage(double progress);
 
   Future<void> updateTheme(EpubTheme theme);
+
+  /// Lays the views out again. After an [updateTheme] that changes the
+  /// layout, paginated views don't widen by themselves, so the pages past
+  /// their old width can't be reached; this re-expands them. It reports no
+  /// relocation.
+  Future<void> relayout();
+
+  /// Clears the views and renders them again with only the current rules.
+  /// [updateTheme] appends rules and never removes one, so a rule dropped
+  /// from the theme stays in the sections already rendered until this runs.
+  /// epub.js then shows its own location start again: one relocation.
+  Future<void> rerender();
 }
 
 /// The [EpubNavigator] over the viewer's [EpubController].
@@ -47,6 +60,70 @@ class EpubControllerNavigator implements EpubNavigator {
   @override
   Future<void> updateTheme(EpubTheme theme) =>
       _controller.updateTheme(theme: theme);
+
+  /// Sets the spread the screen already uses ([EpubSpread.auto], the
+  /// [EpubDisplaySettings] default), which makes epub.js update the layout
+  /// and expand every view.
+  @override
+  Future<void> relayout() => _controller.setSpread(spread: EpubSpread.auto);
+
+  /// Sets the flow the screen already uses ([EpubFlow.paginated]), which
+  /// makes epub.js clear the views and display its location again.
+  @override
+  Future<void> rerender() => _controller.setFlow(flow: EpubFlow.paginated);
+}
+
+/// The CSS the reader adds to every section, as the viewer's `customCss`: a
+/// map of selector to declarations.
+///
+/// Every value is `!important`, so the page and text colours, font size, line
+/// height and typeface beat the book's own CSS on `html`, `body` and the
+/// common text blocks. [ReaderTypeface.book] sets no font family.
+///
+/// The margin rule is always there, at 0 px when the inset is 0, so a margin
+/// change never drops a rule. epub.js already pads `body` by half its column
+/// gap (`floor(width / 12)`, less one when odd), so the inset on `body`'s
+/// children is the margin less that half, and never below 0. With an unknown
+/// [pageWidth] (0) there is no gap.
+@visibleForTesting
+Map<String, dynamic> readerCss(
+  ReadingSettings settings,
+  ReaderPalette palette,
+  double pageWidth,
+) {
+  String hex(Color color) =>
+      '#${(color.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}';
+  final int section = pageWidth.isFinite && pageWidth > 0
+      ? (pageWidth / 12).floor()
+      : 0;
+  final int gap = section.isEven ? section : section - 1;
+  final int inset = math.max(0, settings.margin - gap ~/ 2);
+  final double lineHeight = settings.lineHeight;
+  final String lineHeightCss = lineHeight == lineHeight.truncateToDouble()
+      ? lineHeight.toInt().toString()
+      : lineHeight.toString();
+  final String? family = switch (settings.typeface) {
+    ReaderTypeface.book => null,
+    ReaderTypeface.serif => 'serif',
+    ReaderTypeface.sans => 'sans-serif',
+  };
+  final Map<String, String> page = <String, String>{
+    'background-color': '${hex(palette.page)} !important',
+    'color': '${hex(palette.text)} !important',
+    'font-size': '${settings.fontSize}px !important',
+  };
+  return <String, dynamic>{
+    'html': page,
+    'body': <String, String>{...page},
+    'body, p, li, div, dt, dd, blockquote': <String, String>{
+      'line-height': '$lineHeightCss !important',
+      if (family != null) 'font-family': '$family !important',
+    },
+    'body > *': <String, String>{
+      'padding-left': '${inset}px !important',
+      'padding-right': '${inset}px !important',
+    },
+  };
 }
 
 /// How a saved position is restored, from the most precise to the least.
@@ -211,6 +288,7 @@ class EpubReaderAdapter implements ReaderAdapter {
     this.restoreTimeout = const Duration(seconds: 10),
     this._now = DateTime.now,
   }) : controller = controller ?? EpubController(),
+       _initial = initial,
        _openPlan = planRestore(initial) {
     _navigator = navigator ?? EpubControllerNavigator(this.controller);
     _begin(_openPlan, open: true);
@@ -230,6 +308,7 @@ class EpubReaderAdapter implements ReaderAdapter {
   static const double _tapSlop = 0.03;
   static const Duration _tapTime = Duration(milliseconds: 300);
 
+  final ReadingPosition? _initial;
   final RestorePlan _openPlan;
   final DateTime Function() _now;
   late final EpubNavigator _navigator;
@@ -243,15 +322,39 @@ class EpubReaderAdapter implements ReaderAdapter {
   final Completer<void> _ready = Completer<void>();
   final Completer<void> _chaptersLoaded = Completer<void>();
 
+  late final Future<void> _opened = _ready.future.then(
+    (_) => _open ?? Future<void>.value(),
+  );
+
   ReadingSettings? _settings;
   ReaderPalettes _palettes = const ReaderPalettes();
-  bool _rendererBuilt = false;
   bool _loaded = false;
-  bool _themePending = false;
   bool _locationsLoaded = false;
   bool _reportedWithLocations = false;
   bool _failed = false;
   bool _disposed = false;
+
+  /// The settings the last renderer was built with.
+  ReadingSettings? _rendered;
+  double _pageWidth = 0;
+
+  /// The settings the viewer has, and the width their CSS was worked out at.
+  ReadingSettings? _sent;
+  double _sentWidth = 0;
+
+  /// True while the open or a settings change is going out.
+  bool _sending = false;
+
+  /// The place a run of consecutive settings changes keeps. Anything the
+  /// reader does clears it.
+  ReadingPosition? _anchor;
+
+  /// The open's settings send and re-anchor, once the first section is on
+  /// screen.
+  Future<void>? _open;
+
+  /// Completes when the restore or goTo under way settles, or the book fails.
+  Completer<void>? _settleWaiter;
 
   // The current restore, or goTo.
   late RestorePlan _plan;
@@ -279,10 +382,14 @@ class EpubReaderAdapter implements ReaderAdapter {
   Widget buildRenderer(BuildContext context) {
     _palettes =
         Theme.of(context).extension<ReaderPalettes>() ?? const ReaderPalettes();
-    _rendererBuilt = true;
-    final ReadingSettings settings =
+    final ReadingSettings settings = _rendered =
         _settings ?? ReadingSettings.forBrightness(Theme.brightnessOf(context));
-    return EpubReaderScreen(adapter: this, theme: _themeFor(settings));
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints constraints) {
+        handlePageWidth(constraints.maxWidth);
+        return EpubReaderScreen(adapter: this, theme: _themeFor(settings));
+      },
+    );
   }
 
   @override
@@ -294,8 +401,11 @@ class EpubReaderAdapter implements ReaderAdapter {
   @override
   Stream<ReaderTap> get taps => _taps.stream;
 
+  /// Completes when the restore settles. When the open sent the settings, it
+  /// completes only once the open position is back on screen after them, so
+  /// the shell's loading layer covers the reflow.
   @override
-  Future<void> get ready => _ready.future;
+  Future<void> get ready => _opened;
 
   @override
   ReaderCapabilities get capabilities => ReaderCapabilities(
@@ -310,6 +420,7 @@ class EpubReaderAdapter implements ReaderAdapter {
   /// on screen. When the target can't be shown, the reader stays where it is.
   @override
   Future<void> goTo(ReadingPosition position) async {
+    _anchor = null;
     if (_disposed || _failed) return;
     final RestorePlan plan = planRestore(position);
     _begin(plan, open: false);
@@ -327,10 +438,16 @@ class EpubReaderAdapter implements ReaderAdapter {
   }
 
   @override
-  Future<void> next() async => _navigator.next();
+  Future<void> next() async {
+    _anchor = null;
+    _navigator.next();
+  }
 
   @override
-  Future<void> previous() async => _navigator.previous();
+  Future<void> previous() async {
+    _anchor = null;
+    _navigator.previous();
+  }
 
   @override
   Future<List<ContentsEntry>> contents() async {
@@ -349,20 +466,14 @@ class EpubReaderAdapter implements ReaderAdapter {
     ];
   }
 
-  /// Keeps [settings] for the renderer. Once the book has loaded it also
-  /// sends the theme to the viewer; before that the viewer reads it when it
-  /// loads the book.
+  /// Keeps [settings] for the renderer. Before the book loads that is all:
+  /// the open sends whatever is current once the first section is on screen.
+  /// After that each change goes to the viewer, one at a time and in order.
   @override
   Future<void> applySettings(ReadingSettings settings) async {
     _settings = settings;
-    if (_disposed) return;
-    if (!_loaded) {
-      // The viewer may already have read the old theme for the load under
-      // way, so send this one when the book is on screen.
-      if (_rendererBuilt) _themePending = true;
-      return;
-    }
-    await _navigator.updateTheme(_themeFor(settings));
+    if (_disposed || !_loaded) return;
+    _queueSend();
   }
 
   EpubTheme _themeFor(ReadingSettings settings) {
@@ -370,6 +481,7 @@ class EpubReaderAdapter implements ReaderAdapter {
     return EpubTheme.custom(
       backgroundDecoration: BoxDecoration(color: palette.page),
       foregroundColor: palette.text,
+      customCss: readerCss(settings, palette, _pageWidth),
     );
   }
 
@@ -394,23 +506,146 @@ class EpubReaderAdapter implements ReaderAdapter {
     _startTimer();
   }
 
+  /// The viewer's width, from the renderer's layout. The margin's inset is
+  /// worked out from it, so once the book has loaded a new width sends the
+  /// settings again as a layout change. Before that it is only kept.
+  void handlePageWidth(double width) {
+    final double known = width.isFinite ? width : 0;
+    if (_disposed || known == _pageWidth) return;
+    _pageWidth = known;
+    // This runs during layout, so the send waits for a microtask.
+    if (_loaded) scheduleMicrotask(_queueSend);
+  }
+
   /// A section is on screen. The viewer calls it for every section.
+  ///
+  /// The first one starts the open. The viewer drops the CSS it was given at
+  /// load (it registers the theme again without it before the first section
+  /// renders), so the settings go out now, and that changes the layout. Once
+  /// the restore settles, the open position is shown again through [goTo],
+  /// and [ready] waits for that.
   void handleEpubLoaded() {
     if (_disposed || _loaded) return;
     _loaded = true;
-    final ReadingSettings? settings = _settings;
-    if (_themePending && settings != null) {
-      _themePending = false;
-      unawaited(_sendTheme(settings));
+    final ReadingSettings? settings = _settings ?? _rendered;
+    // With nothing to send, the restore alone completes ready.
+    if (settings == null) return;
+    _sending = true;
+    _open = _openWith(settings);
+  }
+
+  Future<void> _openWith(ReadingSettings settings) async {
+    try {
+      await _applyToViewer(settings, keepPlace: false);
+      await _ready.future;
+      final ReadingPosition? initial = _initial;
+      if (initial == null || _disposed || _failed) return;
+      final Completer<void> settled = _settleWaiter = Completer<void>();
+      await goTo(initial);
+      await settled.future;
+      _anchor = initial;
+    } catch (error, stack) {
+      _report(error, stack, 'while opening the book at its place');
+    } finally {
+      _sending = false;
+      // A change made during the open.
+      _queueSend();
     }
   }
 
-  Future<void> _sendTheme(ReadingSettings settings) async {
+  /// Sends the newest settings unless a send is under way. That one picks
+  /// the newest up when it finishes.
+  void _queueSend() {
+    if (_sending || !_loaded || _disposed) return;
+    _sending = true;
+    unawaited(_drain());
+  }
+
+  /// Sends one change at a time until the viewer has the newest settings at
+  /// the current width. Changes made while one is going out collapse to the
+  /// newest.
+  Future<void> _drain() async {
+    try {
+      while (!_disposed) {
+        final ReadingSettings? settings = _settings ?? _sent;
+        if (settings == null) return;
+        if (settings == _sent && _pageWidth == _sentWidth) return;
+        await _applyToViewer(settings, keepPlace: true);
+      }
+    } finally {
+      _sending = false;
+    }
+  }
+
+  /// Sends [settings] to the loaded viewer.
+  ///
+  /// The theme always goes out. A colour-only change stops there: showing
+  /// the start CFI again in the same layout can land a page early. A layout
+  /// change (font size, line height, margin, typeface, or the width the
+  /// inset was worked out at) also lays the views out again and, with
+  /// [keepPlace], shows the anchor again through [goTo]. Each step's error
+  /// is reported, and the next step still runs.
+  Future<void> _applyToViewer(
+    ReadingSettings settings, {
+    required bool keepPlace,
+  }) async {
+    final ReadingSettings? before = _sent;
+    final bool layoutChanged =
+        before == null ||
+        !before.sameLayout(settings) ||
+        _pageWidth != _sentWidth;
+    final ReadingPosition? anchor = layoutChanged && keepPlace
+        ? (_anchor ??= _here())
+        : null;
+    _sent = settings;
+    _sentWidth = _pageWidth;
     try {
       await _navigator.updateTheme(_themeFor(settings));
     } catch (error, stack) {
-      _report(error, stack, 'while applying the reader theme');
+      _report(error, stack, 'while applying the reading settings');
     }
+    if (!layoutChanged || _disposed) return;
+    // Rules are appended and never removed, so a rule left out of the theme
+    // stays in the sections already rendered. Only the typeface going back
+    // to the book's own leaves one out.
+    final bool dropsRule =
+        before != null &&
+        before.typeface != ReaderTypeface.book &&
+        settings.typeface == ReaderTypeface.book;
+    try {
+      if (dropsRule) {
+        await _navigator.rerender();
+      } else {
+        await _navigator.relayout();
+      }
+    } catch (error, stack) {
+      _report(error, stack, 'while laying out the book again');
+    }
+    if (anchor == null || _disposed) return;
+    try {
+      await goTo(anchor);
+    } catch (error, stack) {
+      _report(error, stack, "while keeping the reader's place");
+    }
+    // goTo clears the anchor. The next change in this run keeps the same one.
+    _anchor = anchor;
+  }
+
+  /// Where the reader is: the last position emitted, else the last page the
+  /// viewer reported, else null.
+  ReadingPosition? _here() {
+    final ReaderProgress? emitted = _lastEmitted;
+    if (emitted != null) return emitted.position;
+    final EpubLocation? location = _lastLocation;
+    if (location == null) return null;
+    return ReadingPosition.epub(cfi: location.startCfi, href: location.href);
+  }
+
+  /// Wakes the open, which waits for its goTo to settle.
+  void _wakeSettleWaiter() {
+    final Completer<void>? waiter = _settleWaiter;
+    _settleWaiter = null;
+    waiter?.complete();
   }
 
   void handleChaptersLoaded(List<EpubChapter> chapters) {
@@ -493,6 +728,7 @@ class EpubReaderAdapter implements ReaderAdapter {
   }
 
   void handleTouchDown(double x, double y) {
+    _anchor = null;
     if (_disposed) return;
     _down = (x: x, y: y, at: _now(), inSelection: _selecting);
   }
@@ -646,6 +882,7 @@ class EpubReaderAdapter implements ReaderAdapter {
     _phase = _Phase.settled;
     if (!_ready.isCompleted) _ready.complete();
     if (location != null) _emit(location);
+    _wakeSettleWaiter();
   }
 
   void _fail(ReaderLoadError error) {
@@ -653,6 +890,7 @@ class EpubReaderAdapter implements ReaderAdapter {
     _cancelTimer();
     if (!_chaptersLoaded.isCompleted) _chaptersLoaded.complete();
     _loadErrors.add(error);
+    _wakeSettleWaiter();
   }
 
   // Emitting.

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:arcana_ebook_reader/reader/epub/epub_reader_adapter.dart';
@@ -7,6 +8,7 @@ import 'package:arcana_ebook_reader/reader/reader_adapter.dart';
 import 'package:arcana_ebook_reader/reader/shell/position_saver.dart';
 import 'package:arcana_ebook_reader/reader/shell/reading_settings.dart';
 import 'package:arcana_ebook_reader/theme/app_theme.dart';
+import 'package:flutter/foundation.dart' show FlutterExceptionHandler;
 import 'package:flutter_epub_viewer/flutter_epub_viewer.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -16,10 +18,17 @@ const String _ch2 = 'Text/ch2.xhtml';
 const String _ch3 = 'Text/ch3.xhtml';
 const String _savedCfi = 'epubcfi(/6/6!/4/2/30:0)';
 
-/// Records what the adapter asks of the viewer.
+/// Records what the adapter asks of the viewer, in one ordered list.
 class _FakeNavigator implements EpubNavigator {
   final List<String> calls = <String>[];
   final List<EpubTheme> themes = <EpubTheme>[];
+
+  /// Thrown by [updateTheme] and [relayout] when set.
+  Object? themeError;
+  Object? relayoutError;
+
+  /// When set, [relayout] doesn't finish until it completes.
+  Completer<void>? relayoutGate;
 
   @override
   void display(String target) => calls.add('display $target');
@@ -34,7 +43,24 @@ class _FakeNavigator implements EpubNavigator {
   void toProgressPercentage(double progress) => calls.add('progress $progress');
 
   @override
-  Future<void> updateTheme(EpubTheme theme) async => themes.add(theme);
+  Future<void> updateTheme(EpubTheme theme) async {
+    calls.add('theme');
+    themes.add(theme);
+    final Object? error = themeError;
+    if (error != null) throw error;
+  }
+
+  @override
+  Future<void> relayout() async {
+    calls.add('relayout');
+    final Completer<void>? gate = relayoutGate;
+    if (gate != null) await gate.future;
+    final Object? error = relayoutError;
+    if (error != null) throw error;
+  }
+
+  @override
+  Future<void> rerender() async => calls.add('rerender');
 }
 
 /// A page the viewer reports. [ready] is `locationsReady`.
@@ -124,6 +150,49 @@ Future<void> _close(WidgetTester tester, _Reader reader) async {
   reader.adapter.dispose();
   await tester.pump();
 }
+
+const String _cfiA = 'epubcfi(/6/6!/4/2/10:0)';
+
+/// Opens [initial] the way the shell and the renderer do: the settings are
+/// applied, the renderer is laid out at [width] and mounted, then the book
+/// loads.
+Future<_Reader> _openWith(
+  WidgetTester tester,
+  ReadingSettings settings, {
+  ReadingPosition? initial,
+  double width = 0,
+}) async {
+  final _Reader reader = _Reader(initial);
+  await reader.adapter.applySettings(settings);
+  reader.adapter.handlePageWidth(width);
+  reader.adapter.handleRendererMounted();
+  reader.adapter.handleEpubLoaded();
+  reader.adapter.handleLocationLoaded();
+  await tester.pump();
+  return reader;
+}
+
+/// A new book opened with [settings] and settled at [_cfiA] in chapter 2.
+/// The open's calls and the emitted position are cleared.
+Future<_Reader> _settledWith(
+  WidgetTester tester,
+  ReadingSettings settings, {
+  double width = 0,
+}) async {
+  final _Reader reader = await _openWith(tester, settings, width: width);
+  reader.adapter.handleRelocated(_loc(cfi: _cfiA, page: 1, progress: 0.1));
+  await tester.pump();
+  expect(reader.ready, isTrue);
+  expect(reader.calls, <String>['theme', 'relayout']);
+  reader.navigator.calls.clear();
+  reader.navigator.themes.clear();
+  reader.emitted.clear();
+  return reader;
+}
+
+/// The CSS declarations [theme] carries for [selector].
+Map<String, dynamic> _rule(EpubTheme theme, String selector) =>
+    theme.customCss![selector] as Map<String, dynamic>;
 
 void main() {
   group('planRestore', () {
@@ -982,58 +1051,50 @@ void main() {
   group('settings', () {
     const ReaderPalettes palettes = ReaderPalettes();
 
-    testWidgets('before the book loads, the theme goes to the renderer, not '
-        'the viewer', (WidgetTester tester) async {
+    testWidgets('before the book loads, the settings go to the renderer, '
+        'not the viewer, with the CSS for its width', (
+      WidgetTester tester,
+    ) async {
       final _Reader reader = _Reader(null);
-      await reader.adapter.applySettings(
-        const ReadingSettings(theme: ReaderThemeKind.sepia),
+      const ReadingSettings sepia = ReadingSettings(
+        theme: ReaderThemeKind.sepia,
       );
+      await reader.adapter.applySettings(sepia);
 
+      late BuildContext context;
       Widget? renderer;
       await tester.pumpWidget(
         MaterialApp(
           theme: buildTheme(Brightness.light),
           home: Builder(
-            builder: (BuildContext context) {
-              renderer = reader.adapter.buildRenderer(context);
+            builder: (BuildContext built) {
+              context = built;
+              renderer = reader.adapter.buildRenderer(built);
               return const SizedBox.shrink();
             },
           ),
         ),
       );
+      final Widget screen = (renderer! as LayoutBuilder).builder(
+        context,
+        BoxConstraints.tight(const Size(412, 860)),
+      );
+      await tester.pump();
 
-      expect(reader.navigator.themes, isEmpty);
-      final EpubTheme theme = (renderer! as EpubReaderScreen).theme;
+      expect(reader.calls, isEmpty);
+      final EpubTheme theme = (screen as EpubReaderScreen).theme;
       expect(
         (theme.backgroundDecoration! as BoxDecoration).color,
         palettes.sepia.page,
       );
       expect(theme.foregroundColor, palettes.sepia.text);
+      expect(theme.customCss, readerCss(sepia, palettes.sepia, 412));
 
       await _close(tester, reader);
     });
 
-    testWidgets('after the book loads, settings go to the viewer', (
-      WidgetTester tester,
-    ) async {
-      final _Reader reader = _open(null);
-
-      await reader.adapter.applySettings(
-        const ReadingSettings(theme: ReaderThemeKind.dark),
-      );
-
-      final EpubTheme theme = reader.navigator.themes.single;
-      expect(
-        (theme.backgroundDecoration! as BoxDecoration).color,
-        palettes.dark.page,
-      );
-      expect(theme.foregroundColor, palettes.dark.text);
-
-      await _close(tester, reader);
-    });
-
-    testWidgets('settings changed while the book loads are sent once it is '
-        'on screen', (WidgetTester tester) async {
+    testWidgets('with no settings applied, the open sends the ones the '
+        'renderer was built with', (WidgetTester tester) async {
       final _Reader reader = _Reader(null);
       await tester.pumpWidget(
         MaterialApp(
@@ -1046,20 +1107,46 @@ void main() {
           ),
         ),
       );
-      await reader.adapter.applySettings(
-        const ReadingSettings(theme: ReaderThemeKind.dark),
-      );
-      expect(reader.navigator.themes, isEmpty);
 
+      reader.adapter.handleEpubLoaded();
+      await tester.pump();
+
+      expect(reader.calls, <String>['theme', 'relayout']);
+      expect(
+        reader.navigator.themes.single.customCss,
+        readerCss(
+          ReadingSettings.forBrightness(Brightness.light),
+          palettes.light,
+          0,
+        ),
+      );
+
+      await _close(tester, reader);
+    });
+
+    testWidgets('settings applied before the load send nothing; at the load '
+        'only the latest go out, once', (WidgetTester tester) async {
+      final _Reader reader = _Reader(null);
+      const ReadingSettings latest = ReadingSettings(
+        theme: ReaderThemeKind.dark,
+        fontSize: 25,
+      );
+      await reader.adapter.applySettings(
+        const ReadingSettings(theme: ReaderThemeKind.sepia),
+      );
+      await reader.adapter.applySettings(latest);
+      await tester.pump();
+      expect(reader.calls, isEmpty);
+
+      reader.adapter.handleRendererMounted();
       reader.adapter.handleEpubLoaded();
       reader.adapter.handleEpubLoaded();
       await tester.pump();
 
-      expect(reader.navigator.themes, hasLength(1));
-      expect(
-        reader.navigator.themes.single.foregroundColor,
-        palettes.dark.text,
-      );
+      expect(reader.calls, <String>['theme', 'relayout']);
+      final EpubTheme theme = reader.navigator.themes.single;
+      expect(theme.foregroundColor, palettes.dark.text);
+      expect(theme.customCss, readerCss(latest, palettes.dark, 0));
 
       await _close(tester, reader);
     });
@@ -1073,6 +1160,532 @@ void main() {
       expect(adapter.capabilities.themeCoversPage, isTrue);
       expect(adapter.extraActions, isEmpty);
       adapter.dispose();
+    });
+  });
+
+  group('readerCss', () {
+    const ReaderPalettes palettes = ReaderPalettes();
+    const ReadingSettings base = ReadingSettings(theme: ReaderThemeKind.light);
+    const String text = 'body, p, li, div, dt, dd, blockquote';
+
+    test('html and body carry the page and text colours as lower-case '
+        '#rrggbb, and the font size', () {
+      const Map<ReaderThemeKind, (String, String)> colours =
+          <ReaderThemeKind, (String, String)>{
+            ReaderThemeKind.light: ('#ffffff', '#1b1b1f'),
+            ReaderThemeKind.sepia: ('#f4e9dc', '#3d2e1e'),
+            ReaderThemeKind.dark: ('#121212', '#e3e3e3'),
+          };
+      for (final ReaderThemeKind kind in ReaderThemeKind.values) {
+        final Map<String, dynamic> css = readerCss(
+          ReadingSettings(theme: kind, fontSize: 22),
+          palettes.paletteFor(kind),
+          412,
+        );
+        final (String page, String ink) = colours[kind]!;
+        for (final String selector in <String>['html', 'body']) {
+          expect(css[selector], <String, String>{
+            'background-color': '$page !important',
+            'color': '$ink !important',
+            'font-size': '22px !important',
+          }, reason: '$kind $selector');
+        }
+      }
+    });
+
+    test('the line height is written as given, with no trailing zeros', () {
+      final Map<double, String> written = <double, String>{
+        1.4: '1.4 !important',
+        1.6: '1.6 !important',
+        1.8: '1.8 !important',
+        2: '2 !important',
+      };
+      for (final MapEntry<double, String> entry in written.entries) {
+        final Map<String, dynamic> css = readerCss(
+          base.copyWith(lineHeight: entry.key),
+          palettes.light,
+          412,
+        );
+        expect((css[text] as Map<String, dynamic>)['line-height'], entry.value);
+      }
+    });
+
+    test('the book\'s typeface sets no family; serif and sans set theirs', () {
+      Map<String, dynamic> textRule(ReaderTypeface typeface) =>
+          readerCss(
+                base.copyWith(typeface: typeface),
+                palettes.light,
+                412,
+              )[text]
+              as Map<String, dynamic>;
+
+      expect(textRule(ReaderTypeface.book).containsKey('font-family'), isFalse);
+      expect(textRule(ReaderTypeface.serif)['font-family'], 'serif !important');
+      expect(
+        textRule(ReaderTypeface.sans)['font-family'],
+        'sans-serif !important',
+      );
+    });
+
+    test('every value is !important', () {
+      for (final ReaderTypeface typeface in ReaderTypeface.values) {
+        final Map<String, dynamic> css = readerCss(
+          base.copyWith(typeface: typeface),
+          palettes.sepia,
+          360,
+        );
+        expect(css.keys, <String>['html', 'body', text, 'body > *']);
+        for (final Object? rule in css.values) {
+          for (final Object? value in (rule as Map<String, dynamic>).values) {
+            expect(value, endsWith(' !important'));
+          }
+        }
+      }
+    });
+
+    test('the margin inset is the margin less half the column gap, never '
+        'below 0, and always sent', () {
+      String inset(int margin, double width) {
+        final Map<String, dynamic> rule =
+            readerCss(
+                  base.copyWith(margin: margin),
+                  palettes.light,
+                  width,
+                )['body > *']
+                as Map<String, dynamic>;
+        expect(rule['padding-right'], rule['padding-left']);
+        return rule['padding-left'] as String;
+      }
+
+      // 412 px: a gap of 34, so 17 px of it on each side already.
+      expect(inset(16, 412), '0px !important');
+      expect(inset(24, 412), '7px !important');
+      expect(inset(32, 412), '15px !important');
+      // 360 px: a gap of 30.
+      expect(inset(16, 360), '1px !important');
+      expect(inset(24, 360), '9px !important');
+      expect(inset(32, 360), '17px !important');
+      // An unknown width has no gap.
+      expect(inset(16, 0), '16px !important');
+      expect(inset(24, 0), '24px !important');
+      expect(inset(32, 0), '32px !important');
+    });
+  });
+
+  group('the open', () {
+    const ReaderPalettes palettes = ReaderPalettes();
+    const ReadingSettings settings = ReadingSettings(
+      theme: ReaderThemeKind.dark,
+      fontSize: 25,
+    );
+    const ReadingPosition saved = ReadingPosition.epub(
+      cfi: _savedCfi,
+      href: _ch2,
+      progression: 0.5,
+      totalProgression: 0.4,
+    );
+
+    testWidgets('the full settings and a relayout go out at the first '
+        'section; once the restore settles the open position is shown '
+        'again, and ready waits for it', (WidgetTester tester) async {
+      final _Reader reader = await _openWith(
+        tester,
+        settings,
+        initial: saved,
+        width: 412,
+      );
+      expect(reader.calls, <String>['theme', 'relayout']);
+      expect(
+        reader.navigator.themes.single.customCss,
+        readerCss(settings, palettes.dark, 412),
+      );
+
+      // The restore settles.
+      reader.adapter.handleRelocated(_loc(cfi: _savedCfi, page: 5));
+      await tester.pump();
+      expect(reader.calls, <String>['theme', 'relayout', 'display $_savedCfi']);
+      expect(reader.ready, isFalse);
+
+      // The open position's relocation settles.
+      reader.adapter.handleRelocated(_loc(cfi: _savedCfi, page: 5));
+      await tester.pump();
+      expect(reader.ready, isTrue);
+      expect(reader.calls, hasLength(3));
+      expect(reader.emitted.last.position.cfi, _savedCfi);
+
+      await _close(tester, reader);
+    });
+
+    testWidgets('the first change after the open keeps the open position', (
+      WidgetTester tester,
+    ) async {
+      final _Reader reader = await _openWith(tester, settings, initial: saved);
+      reader.adapter.handleRelocated(_loc(cfi: _savedCfi, page: 5));
+      await tester.pump();
+      reader.adapter.handleRelocated(_loc(cfi: _savedCfi, page: 5));
+      await tester.pump();
+      expect(reader.ready, isTrue);
+      // The viewer reports another page by itself.
+      reader.adapter.handleRelocated(_loc(cfi: 'epubcfi(drift)', page: 4));
+      await tester.pump();
+      reader.navigator.calls.clear();
+
+      await reader.adapter.applySettings(settings.copyWith(fontSize: 28));
+      await tester.pump();
+
+      expect(reader.calls, <String>['theme', 'relayout', 'display $_savedCfi']);
+
+      await _close(tester, reader);
+    });
+
+    testWidgets('with no saved position, ready completes when the restore '
+        'settles and no display goes out', (WidgetTester tester) async {
+      final _Reader reader = await _openWith(tester, settings);
+      expect(reader.calls, <String>['theme', 'relayout']);
+      expect(reader.ready, isFalse);
+
+      reader.adapter.handleRelocated(_loc(href: _ch1, progress: 0));
+      await tester.pump();
+
+      expect(reader.ready, isTrue);
+      expect(reader.calls, <String>['theme', 'relayout']);
+
+      await _close(tester, reader);
+    });
+
+    testWidgets('with no settings and no renderer, nothing goes out and the '
+        'restore alone completes ready', (WidgetTester tester) async {
+      final _Reader reader = _open(saved);
+      await tester.pump();
+      expect(reader.calls, isEmpty);
+
+      reader.adapter.handleRelocated(_loc(cfi: _savedCfi, page: 5));
+      await tester.pump();
+
+      expect(reader.ready, isTrue);
+      expect(reader.calls, isEmpty);
+
+      await _close(tester, reader);
+    });
+
+    testWidgets('a change made during the open goes out after it', (
+      WidgetTester tester,
+    ) async {
+      final _Reader reader = await _openWith(tester, settings, initial: saved);
+      await reader.adapter.applySettings(
+        settings.copyWith(theme: ReaderThemeKind.sepia),
+      );
+      await tester.pump();
+      expect(reader.calls, <String>['theme', 'relayout']);
+
+      reader.adapter.handleRelocated(_loc(cfi: _savedCfi, page: 5));
+      await tester.pump();
+      reader.adapter.handleRelocated(_loc(cfi: _savedCfi, page: 5));
+      await tester.pump();
+
+      expect(reader.ready, isTrue);
+      expect(reader.calls, <String>[
+        'theme',
+        'relayout',
+        'display $_savedCfi',
+        'theme',
+      ]);
+      expect(reader.navigator.themes.last.foregroundColor, palettes.sepia.text);
+
+      await _close(tester, reader);
+    });
+
+    for (final String step in <String>['updateTheme', 'relayout']) {
+      testWidgets('a viewer that throws in $step during the open is '
+          'reported, and ready still completes', (WidgetTester tester) async {
+        final FlutterExceptionHandler? previous = FlutterError.onError;
+        final List<FlutterErrorDetails> reported = <FlutterErrorDetails>[];
+        FlutterError.onError = reported.add;
+        try {
+          final _Reader reader = _Reader(saved);
+          if (step == 'updateTheme') {
+            reader.navigator.themeError = StateError('no web view');
+          } else {
+            reader.navigator.relayoutError = StateError('no web view');
+          }
+          await reader.adapter.applySettings(settings);
+          reader.adapter.handleRendererMounted();
+          reader.adapter.handleEpubLoaded();
+          reader.adapter.handleLocationLoaded();
+          await tester.pump();
+          reader.adapter.handleRelocated(_loc(cfi: _savedCfi, page: 5));
+          await tester.pump();
+          reader.adapter.handleRelocated(_loc(cfi: _savedCfi, page: 5));
+          await tester.pump();
+
+          expect(reader.ready, isTrue);
+          expect(reader.calls, <String>[
+            'theme',
+            'relayout',
+            'display $_savedCfi',
+          ]);
+          await _close(tester, reader);
+        } finally {
+          FlutterError.onError = previous;
+        }
+        expect(reported, hasLength(1));
+        expect(reported.single.exception, isA<StateError>());
+      });
+    }
+  });
+
+  group('settings changes', () {
+    const ReaderPalettes palettes = ReaderPalettes();
+    const ReadingSettings light = ReadingSettings(theme: ReaderThemeKind.light);
+
+    testWidgets('a colour-only change sends the theme and re-displays '
+        'nothing; the same settings again send nothing', (
+      WidgetTester tester,
+    ) async {
+      final _Reader reader = await _settledWith(tester, light);
+
+      await reader.adapter.applySettings(
+        light.copyWith(theme: ReaderThemeKind.dark, themeFollowsApp: false),
+      );
+      await tester.pump();
+
+      expect(reader.calls, <String>['theme']);
+      expect(
+        reader.navigator.themes.single.foregroundColor,
+        palettes.dark.text,
+      );
+
+      await reader.adapter.applySettings(
+        light.copyWith(theme: ReaderThemeKind.dark, themeFollowsApp: false),
+      );
+      await tester.pump();
+      expect(reader.calls, <String>['theme']);
+
+      await _close(tester, reader);
+    });
+
+    testWidgets('a font size change relayouts and shows the last emitted '
+        'position again', (WidgetTester tester) async {
+      final _Reader reader = await _settledWith(tester, light);
+
+      await reader.adapter.applySettings(light.copyWith(fontSize: 22));
+      await tester.pump();
+
+      expect(reader.calls, <String>['theme', 'relayout', 'display $_cfiA']);
+      expect(
+        _rule(reader.navigator.themes.single, 'html')['font-size'],
+        '22px !important',
+      );
+
+      await _close(tester, reader);
+    });
+
+    testWidgets('consecutive changes keep the first anchor; a touch or a '
+        'page turn moves it to the newest position', (
+      WidgetTester tester,
+    ) async {
+      final _Reader reader = await _settledWith(tester, light);
+
+      await reader.adapter.applySettings(light.copyWith(fontSize: 22));
+      await tester.pump();
+      // The re-display settles a page off.
+      reader.adapter.handleRelocated(_loc(cfi: 'epubcfi(B)', page: 2));
+      await tester.pump();
+      expect(reader.emitted.last.position.cfi, 'epubcfi(B)');
+      reader.navigator.calls.clear();
+
+      await reader.adapter.applySettings(light.copyWith(fontSize: 28));
+      await tester.pump();
+      expect(reader.calls, <String>['theme', 'relayout', 'display $_cfiA']);
+      reader.adapter.handleRelocated(_loc(cfi: 'epubcfi(B)', page: 2));
+      await tester.pump();
+
+      // A touch on the page, then a swipe to C.
+      reader.adapter.handleTouchDown(0.5, 0.5);
+      reader.adapter.handleTouchUp(0.2, 0.5);
+      reader.adapter.handleRelocated(_loc(cfi: 'epubcfi(C)', page: 3));
+      await tester.pump();
+      reader.navigator.calls.clear();
+
+      await reader.adapter.applySettings(light.copyWith(fontSize: 22));
+      await tester.pump();
+      expect(reader.calls, <String>['theme', 'relayout', 'display epubcfi(C)']);
+      reader.adapter.handleRelocated(_loc(cfi: 'epubcfi(C)', page: 3));
+      await tester.pump();
+
+      // A page turn to D.
+      await reader.adapter.next();
+      reader.adapter.handleRelocated(_loc(cfi: 'epubcfi(D)', page: 4));
+      await tester.pump();
+      reader.navigator.calls.clear();
+
+      await reader.adapter.applySettings(light.copyWith(fontSize: 18));
+      await tester.pump();
+      expect(reader.calls, <String>['theme', 'relayout', 'display epubcfi(D)']);
+
+      await _close(tester, reader);
+    });
+
+    testWidgets('a goTo from outside moves the anchor too', (
+      WidgetTester tester,
+    ) async {
+      final _Reader reader = await _settledWith(tester, light);
+      await reader.adapter.applySettings(light.copyWith(fontSize: 22));
+      await tester.pump();
+      reader.adapter.handleRelocated(_loc(cfi: _cfiA));
+      await tester.pump();
+
+      await reader.adapter.goTo(
+        const ReadingPosition.epub(cfi: 'epubcfi(mark)', href: _ch3),
+      );
+      reader.adapter.handleRelocated(_loc(cfi: 'epubcfi(mark)', href: _ch3));
+      await tester.pump();
+      reader.navigator.calls.clear();
+
+      await reader.adapter.applySettings(light.copyWith(fontSize: 25));
+      await tester.pump();
+      expect(reader.calls, <String>[
+        'theme',
+        'relayout',
+        'display epubcfi(mark)',
+      ]);
+
+      await _close(tester, reader);
+    });
+
+    testWidgets('the typeface going back to the book\'s own re-renders; '
+        'every other typeface change relayouts', (WidgetTester tester) async {
+      final _Reader reader = await _settledWith(tester, light);
+
+      await reader.adapter.applySettings(
+        light.copyWith(typeface: ReaderTypeface.serif),
+      );
+      await tester.pump();
+      await reader.adapter.applySettings(
+        light.copyWith(typeface: ReaderTypeface.sans),
+      );
+      await tester.pump();
+      await reader.adapter.applySettings(light);
+      await tester.pump();
+
+      expect(reader.calls, <String>[
+        'theme',
+        'relayout',
+        'display $_cfiA',
+        'theme',
+        'relayout',
+        'display $_cfiA',
+        'theme',
+        'rerender',
+        'display $_cfiA',
+      ]);
+      const String text = 'body, p, li, div, dt, dd, blockquote';
+      expect(
+        reader.navigator.themes.map(
+          (EpubTheme theme) => _rule(theme, text)['font-family'],
+        ),
+        <String?>['serif !important', 'sans-serif !important', null],
+      );
+
+      await _close(tester, reader);
+    });
+
+    testWidgets('a margin change relayouts, shows the anchor again and sends '
+        'the new inset', (WidgetTester tester) async {
+      final _Reader reader = await _settledWith(
+        tester,
+        light.copyWith(margin: 16),
+        width: 412,
+      );
+
+      await reader.adapter.applySettings(light.copyWith(margin: 32));
+      await tester.pump();
+
+      expect(reader.calls, <String>['theme', 'relayout', 'display $_cfiA']);
+      expect(
+        _rule(reader.navigator.themes.single, 'body > *')['padding-left'],
+        '15px !important',
+      );
+
+      await _close(tester, reader);
+    });
+
+    testWidgets('changes made while one is going out wait for it, collapse '
+        'to the newest, and go out in order', (WidgetTester tester) async {
+      final _Reader reader = await _settledWith(tester, light);
+      final Completer<void> gate = Completer<void>();
+      reader.navigator.relayoutGate = gate;
+
+      unawaited(reader.adapter.applySettings(light.copyWith(fontSize: 20)));
+      unawaited(reader.adapter.applySettings(light.copyWith(fontSize: 22)));
+      unawaited(reader.adapter.applySettings(light.copyWith(fontSize: 25)));
+      await tester.pump();
+      expect(reader.calls, <String>['theme', 'relayout']);
+
+      reader.navigator.relayoutGate = null;
+      gate.complete();
+      await tester.pump();
+
+      expect(reader.calls, <String>[
+        'theme',
+        'relayout',
+        'display $_cfiA',
+        'theme',
+        'relayout',
+        'display $_cfiA',
+      ]);
+      expect(
+        reader.navigator.themes.map(
+          (EpubTheme theme) => _rule(theme, 'html')['font-size'],
+        ),
+        <String>['20px !important', '25px !important'],
+      );
+
+      await _close(tester, reader);
+    });
+
+    testWidgets('a new width after the load re-sends the settings as a '
+        'layout change; the same width again sends nothing', (
+      WidgetTester tester,
+    ) async {
+      final _Reader reader = await _settledWith(tester, light, width: 412);
+
+      reader.adapter.handlePageWidth(360);
+      expect(reader.calls, isEmpty, reason: 'it waits for a microtask');
+      await tester.pump();
+
+      expect(reader.calls, <String>['theme', 'relayout', 'display $_cfiA']);
+      expect(
+        _rule(reader.navigator.themes.single, 'body > *')['padding-left'],
+        '9px !important',
+      );
+
+      reader.navigator.calls.clear();
+      reader.adapter.handlePageWidth(360);
+      await tester.pump();
+      expect(reader.calls, isEmpty);
+
+      await _close(tester, reader);
+    });
+
+    testWidgets('a relayout that throws is reported, and the anchor is still '
+        'shown again', (WidgetTester tester) async {
+      final _Reader reader = await _settledWith(tester, light);
+      reader.navigator.relayoutError = StateError('no web view');
+      final FlutterExceptionHandler? previous = FlutterError.onError;
+      final List<FlutterErrorDetails> reported = <FlutterErrorDetails>[];
+      FlutterError.onError = reported.add;
+      try {
+        await reader.adapter.applySettings(light.copyWith(fontSize: 22));
+        await tester.pump();
+      } finally {
+        FlutterError.onError = previous;
+      }
+
+      expect(reported, hasLength(1));
+      expect(reader.calls, <String>['theme', 'relayout', 'display $_cfiA']);
+
+      await _close(tester, reader);
     });
   });
 

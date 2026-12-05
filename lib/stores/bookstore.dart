@@ -154,15 +154,6 @@ abstract class BookstoreBase with Store {
     return _replaceBook(id);
   }
 
-  @action
-  Future<DbResult<List<Book>>> searchBooks(String query) =>
-      DatabaseService.searchBooks(query);
-
-  @action
-  Future<void> refreshAll() async {
-    await Future.wait([getBooks(), getFavoriteBooks(), getRecentlyReadBooks()]);
-  }
-
   /// Imports [files] one at a time through [service], so the import counts
   /// move per file. [service]'s `addBook` should be this store's [addBook]:
   /// each added book then reaches [books], which Library and Home observe, as

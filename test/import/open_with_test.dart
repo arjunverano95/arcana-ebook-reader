@@ -10,6 +10,7 @@ import 'package:arcana_ebook_reader/services/database_service.dart';
 import 'package:arcana_ebook_reader/theme/app_theme.dart';
 import 'package:drift/native.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
@@ -79,11 +80,18 @@ void main() {
     await root.delete(recursive: true);
   });
 
+  final loader = find.byWidgetPredicate(
+    (w) => w.runtimeType.toString() == '_FullScreenLoader',
+  );
+
   Future<void> pumpApp(WidgetTester tester) => tester.pumpWidget(
-    MaterialApp(
-      navigatorKey: key,
-      theme: buildTheme(Brightness.light),
-      home: const Scaffold(body: Text('home')),
+    ScreenUtilInit(
+      designSize: const Size(750, 1334),
+      builder: (_, _) => MaterialApp(
+        navigatorKey: key,
+        theme: buildTheme(Brightness.light),
+        home: const Scaffold(body: Text('home')),
+      ),
     ),
   );
 
@@ -290,6 +298,117 @@ void main() {
     expect(imported, isEmpty);
     expect(opened, isEmpty);
     expect(deleted, isEmpty);
+  });
+
+  testWidgets('a slow import shows the loader, then opens the book', (
+    tester,
+  ) async {
+    await pumpApp(tester);
+    unawaited(
+      key.currentState!.push(
+        MaterialPageRoute<void>(builder: (_) => const Text('other')),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final gate = Completer<ImportOutcome>();
+    final h = handler(importFile: (path, {required fileName}) => gate.future);
+
+    final done = h.handle(OpenWithFile.fromMap(_message('slow.epub')));
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(loader, findsOneWidget);
+    expect(opened, isEmpty);
+
+    gate.complete(ImportAdded('slow.epub', _book('slow.epub')));
+    await done;
+    await tester.pumpAndSettle();
+
+    expect(loader, findsNothing);
+    expect(opened.map((b) => b.id), ['slow.epub']);
+    expect(openedAtFirstRoute, [true]);
+    expect(deleted, hasLength(1));
+  });
+
+  testWidgets('a slow import that fails drops the loader, then says why', (
+    tester,
+  ) async {
+    await pumpApp(tester);
+    final gate = Completer<ImportOutcome>();
+    final h = handler(importFile: (path, {required fileName}) => gate.future);
+
+    final done = h.handle(OpenWithFile.fromMap(_message('locked.epub')));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(loader, findsOneWidget);
+    expect(find.byType(SnackBar), findsNothing);
+
+    gate.complete(ImportFailed('locked.epub', ImportProblem.protected, 'DRM'));
+    await done;
+    await tester.pumpAndSettle();
+
+    expect(loader, findsNothing);
+    expect(find.text('locked.epub is protected'), findsOneWidget);
+    expect(opened, isEmpty);
+  });
+
+  testWidgets('a duplicate keeps the loader up through the fetch', (
+    tester,
+  ) async {
+    await pumpApp(tester);
+    final importGate = Completer<ImportOutcome>();
+    final fetchGate = Completer<DbResult<Book>>();
+    final h = handler(
+      importFile: (path, {required fileName}) => importGate.future,
+      getBook: (id) => fetchGate.future,
+    );
+
+    final done = h.handle(OpenWithFile.fromMap(_message('again.epub')));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(loader, findsOneWidget);
+
+    importGate.complete(ImportDuplicate('again.epub', 'existing'));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(loader, findsOneWidget);
+    expect(opened, isEmpty);
+
+    fetchGate.complete(DbOk(_book('existing')));
+    await done;
+    await tester.pumpAndSettle();
+
+    expect(loader, findsNothing);
+    expect(opened.map((b) => b.id), ['existing']);
+  });
+
+  testWidgets('with no navigator the import still runs, without a loader', (
+    tester,
+  ) async {
+    await pumpApp(tester);
+    final h = OpenWithHandler(
+      importFile: (path, {required fileName}) async {
+        imported.add(fileName);
+        return ImportAdded(fileName, _book(fileName));
+      },
+      open: (book) async => opened.add(book),
+      navigator: () => null,
+      deleteCopy: (path) async => deleted.add(path),
+    );
+
+    await h.handle(OpenWithFile.fromMap(_message('bare.epub')));
+
+    expect(imported, ['bare.epub']);
+    expect(loader, findsNothing);
+    expect(deleted, hasLength(1));
+  });
+
+  testWidgets('a failed copy shows no loader', (tester) async {
+    await pumpApp(tester);
+    final h = handler();
+
+    final done = h.handle(
+      OpenWithFile.fromMap(_message('bad.epub', error: 'Permission denied')),
+    );
+    await tester.pump();
+    expect(loader, findsNothing);
+    await done;
   });
 
   testWidgets('a malformed message is reported, not thrown', (tester) async {

@@ -167,34 +167,6 @@ class DatabaseService {
     String locator,
   ) => _writeOne(() => database.updateLastReadLocator(id, locator));
 
-  // Reading session operations
-  static Future<DbResult<int>> startReadingSession(String bookId) {
-    return guardDb(() {
-      final session = db.ReadingSessionsCompanion.insert(
-        bookId: bookId,
-        startTime: DateTime.now(),
-        pagesRead: 0,
-        durationMinutes: 0,
-      );
-      return database.insertReadingSession(session);
-    });
-  }
-
-  static Future<DbResult<void>> endReadingSession(
-    int sessionId,
-    int pagesRead,
-    int durationMinutes,
-  ) {
-    return guardDb(() async {
-      await database.endReadingSession(
-        sessionId,
-        DateTime.now(),
-        pagesRead,
-        durationMinutes,
-      );
-    });
-  }
-
   // Bookmark operations
   static Future<DbResult<int>> addBookmark({
     required String bookId,
@@ -219,19 +191,9 @@ class DatabaseService {
     ReadingPosition position,
   ) => guardDb(() => database.bookmarkAt(bookId, position));
 
-  // Search operations
-  static Future<DbResult<List<Book>>> searchBooks(String query) =>
-      _books(() => database.searchBooks(query));
-
   // Statistics
   static Future<DbResult<int>> getTotalBooks() =>
       guardDb(() => database.getTotalBooks());
-
-  static Future<DbResult<int>> getTotalReadingTime() =>
-      guardDb(() => database.getTotalReadingTime());
-
-  static Future<DbResult<List<Book>>> getMostReadBooks({int limit = 10}) =>
-      _books(() => database.getMostReadBooks(limit: limit));
 
   static Future<DbResult<List<Book>>> _books(
     Future<List<db.Book>> Function() read,

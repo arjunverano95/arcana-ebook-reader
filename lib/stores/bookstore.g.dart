@@ -292,16 +292,6 @@ mixin _$Bookstore on BookstoreBase, Store {
     );
   }
 
-  late final _$refreshAllAsyncAction = AsyncAction(
-    'BookstoreBase.refreshAll',
-    context: context,
-  );
-
-  @override
-  Future<void> refreshAll() {
-    return _$refreshAllAsyncAction.run(() => super.refreshAll());
-  }
-
   late final _$importFilesAsyncAction = AsyncAction(
     'BookstoreBase.importFiles',
     context: context,
@@ -315,23 +305,6 @@ mixin _$Bookstore on BookstoreBase, Store {
     return _$importFilesAsyncAction.run(
       () => super.importFiles(files, service),
     );
-  }
-
-  late final _$BookstoreBaseActionController = ActionController(
-    name: 'BookstoreBase',
-    context: context,
-  );
-
-  @override
-  Future<DbResult<List<Book>>> searchBooks(String query) {
-    final _$actionInfo = _$BookstoreBaseActionController.startAction(
-      name: 'BookstoreBase.searchBooks',
-    );
-    try {
-      return super.searchBooks(query);
-    } finally {
-      _$BookstoreBaseActionController.endAction(_$actionInfo);
-    }
   }
 
   @override

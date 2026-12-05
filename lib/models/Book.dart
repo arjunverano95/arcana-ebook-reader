@@ -51,31 +51,6 @@ class Book {
     this.converterVersion,
   });
 
-  factory Book.fromData(Map<String, dynamic> data) {
-    return Book(
-      id: data['id'] as String,
-      title: data['title'] as String,
-      author: data['author'] as String,
-      lastRead: data['lastRead'] as DateTime?,
-      addedDate: data['addedDate'] as DateTime,
-      isFavorite: data['isFavorite'] as int,
-      filePath: data['filePath'] as String,
-      fileType: data['fileType'] as String,
-      fileSize: data['fileSize'] as int,
-      lastReadLocator: data['lastReadLocator'] as String,
-      coverImageData: data['coverImageData'] as List<int>,
-      totalPages: data['totalPages'] as int?,
-      currentPage: data['currentPage'] as int?,
-      progressPercent: data['progressPercent'] as double?,
-      description: data['description'] as String?,
-      isbn: data['isbn'] as String?,
-      publisher: data['publisher'] as String?,
-      publishDate: data['publishDate'] as DateTime?,
-      language: data['language'] as String?,
-      readingTime: data['readingTime'] as int?,
-    );
-  }
-
   /// A copy with the given fields replaced. A nullable field takes a function
   /// so it can be cleared: `copyWith(lastRead: () => null)` sets it to null,
   /// while leaving it out keeps the current value.

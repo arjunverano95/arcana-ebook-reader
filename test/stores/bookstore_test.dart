@@ -143,7 +143,11 @@ void main() {
     test('moves the book to the front of the recently read list', () async {
       await seed(book('a', lastRead: DateTime(2026, 12, 1)));
       await seed(book('b', lastRead: DateTime(2026, 12, 2)));
-      await store.refreshAll();
+      await Future.wait([
+        store.getBooks(),
+        store.getFavoriteBooks(),
+        store.getRecentlyReadBooks(),
+      ]);
       expect(store.recentlyReadBooks.map((b) => b.id), ['b', 'a']);
 
       await store.savePosition(
@@ -174,7 +178,11 @@ void main() {
       'setFavorite adds and removes the book without a full reload',
       () async {
         await seed(book('a'));
-        await store.refreshAll();
+        await Future.wait([
+          store.getBooks(),
+          store.getFavoriteBooks(),
+          store.getRecentlyReadBooks(),
+        ]);
         final original = store.books.single;
         counter.clear();
 
@@ -192,7 +200,11 @@ void main() {
 
     test('toggleFavorite flips the flag each time', () async {
       await seed(book('a'));
-      await store.refreshAll();
+      await Future.wait([
+        store.getBooks(),
+        store.getFavoriteBooks(),
+        store.getRecentlyReadBooks(),
+      ]);
       final original = store.books.single;
       counter.clear();
 
@@ -347,7 +359,11 @@ void main() {
       final doomed = book('a', isFavorite: 1, lastRead: DateTime(2026, 12, 3));
       await seed(doomed);
       await seed(book('b'));
-      await store.refreshAll();
+      await Future.wait([
+        store.getBooks(),
+        store.getFavoriteBooks(),
+        store.getRecentlyReadBooks(),
+      ]);
       expect(store.books, hasLength(2));
       expect(store.favoriteBooks, hasLength(1));
       expect(store.recentlyReadBooks, hasLength(1));
@@ -392,7 +408,11 @@ void main() {
     test('updateLastRead moves the book to the front', () async {
       await seed(book('a', lastRead: DateTime(2026, 12, 1)));
       await seed(book('b', lastRead: DateTime(2026, 12, 2)));
-      await store.refreshAll();
+      await Future.wait([
+        store.getBooks(),
+        store.getFavoriteBooks(),
+        store.getRecentlyReadBooks(),
+      ]);
       counter.clear();
 
       expect(await store.updateLastRead('a'), isA<DbOk<void>>());
@@ -412,15 +432,6 @@ void main() {
 
       expect(store.books.single.lastReadLocator, '{"v":1}');
       expect(store.recentlyReadBooks, isEmpty);
-    });
-
-    test('searchBooks returns a result', () async {
-      await seed(book('a', title: 'Dune'));
-      await seed(book('b', title: 'Emma'));
-
-      final result = await store.searchBooks('Dune');
-
-      expect((result as DbOk<List<Book>>).value.map((b) => b.id), ['a']);
     });
   });
 }

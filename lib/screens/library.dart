@@ -31,7 +31,6 @@ const int _skeletonCount = 6;
 class Library extends StatefulWidget {
   const Library({
     super.key,
-    this.initialSearchQuery,
     this.initialFilter = LibraryFilter.all,
     this.store,
     this.prefs,
@@ -39,9 +38,6 @@ class Library extends StatefulWidget {
     this.importBooks,
     this.searchFocusNode,
   });
-
-  /// Text the search starts with, such as Home's search.
-  final String? initialSearchQuery;
 
   /// The filter the Library opens on. It isn't saved.
   final LibraryFilter initialFilter;
@@ -70,7 +66,7 @@ class _LibraryState extends State<Library> {
   @override
   void initState() {
     super.initState();
-    _search = TextEditingController(text: widget.initialSearchQuery);
+    _search = TextEditingController();
     _filter = widget.initialFilter;
     _view = _prefs.libraryView;
     _sort = _prefs.librarySort;
@@ -147,9 +143,16 @@ class _LibraryState extends State<Library> {
             // change (a delete, a favourite, a new import) rebuilds it.
             final List<Book> all = store.books;
             final List<Book> visible = _visible(all);
+            final bool failed = store.loadError != null;
             return CustomScrollView(
               slivers: <Widget>[
-                ..._slivers(context, all, visible, loading: store.isLoading),
+                ..._slivers(
+                  context,
+                  all,
+                  visible,
+                  loading: store.isLoading,
+                  failed: failed,
+                ),
               ],
             );
           },
@@ -173,6 +176,7 @@ class _LibraryState extends State<Library> {
     List<Book> all,
     List<Book> visible, {
     required bool loading,
+    required bool failed,
   }) {
     final Spacing space = context.space;
     final EdgeInsets sideMargins = EdgeInsets.symmetric(horizontal: space.md);
@@ -188,6 +192,16 @@ class _LibraryState extends State<Library> {
               space.md,
             ),
             sliver: const SliverToBoxAdapter(child: _Skeleton()),
+          ),
+        ];
+      }
+      if (failed) {
+        return <Widget>[
+          _emptyState(
+            heading: "Couldn't load your library",
+            line: 'Something went wrong reading your books.',
+            action: 'Try again',
+            onAction: () => unawaited(_store.getBooks()),
           ),
         ];
       }

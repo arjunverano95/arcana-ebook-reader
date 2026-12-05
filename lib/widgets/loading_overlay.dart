@@ -1,4 +1,4 @@
-import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:arcana_ebook_reader/theme/app_theme.dart';
 import 'package:material_ui/material_ui.dart';
 
 class LoadingOverlay {
@@ -49,24 +49,19 @@ class LoadingOverlay {
   }
 }
 
+/// A centred card holding the progress indicator. The route's own barrier is
+/// the scrim, so this paints no layer of its own behind the card.
 class _FullScreenLoader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    return Container(
-      decoration: const BoxDecoration(color: Color.fromRGBO(0, 0, 0, 0.2)),
-      child: Center(
-        child: Container(
-          padding: EdgeInsets.all(5.sp),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.all(Radius.circular(5.sp)),
-          ),
-          child: Image.asset(
-            'assets/images/arcana_ebook_reader.png',
-            fit: BoxFit.contain,
-            width: 80.sp,
-            height: 80.sp,
-          ),
+    final Spacing space = context.space;
+    return Center(
+      // The card's corners come from the theme's card shape.
+      child: Card(
+        color: Theme.of(context).colorScheme.surfaceContainerHigh,
+        child: Padding(
+          padding: EdgeInsets.all(space.lg),
+          child: const CircularProgressIndicator(semanticsLabel: 'Loading'),
         ),
       ),
     );

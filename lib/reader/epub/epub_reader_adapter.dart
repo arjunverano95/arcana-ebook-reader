@@ -7,6 +7,7 @@ import 'package:arcana_ebook_reader/reader/position/reading_position.dart';
 import 'package:arcana_ebook_reader/reader/reader_adapter.dart';
 import 'package:arcana_ebook_reader/reader/shell/reading_settings.dart';
 import 'package:arcana_ebook_reader/theme/app_theme.dart';
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter_epub_viewer/flutter_epub_viewer.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -22,6 +23,9 @@ abstract class EpubNavigator {
 
   /// Shows the page at [progress] (0..1) of the book. Needs the locations.
   void toProgressPercentage(double progress);
+
+  /// Clears the selected text.
+  void clearSelection();
 
   Future<void> updateTheme(EpubTheme theme);
 
@@ -56,6 +60,9 @@ class EpubControllerNavigator implements EpubNavigator {
   @override
   void toProgressPercentage(double progress) =>
       _controller.toProgressPercentage(progress);
+
+  @override
+  void clearSelection() => _controller.clearSelection();
 
   @override
   Future<void> updateTheme(EpubTheme theme) =>
@@ -251,8 +258,16 @@ typedef _Touch = ({double x, double y, DateTime at, bool inSelection});
 /// Where the adapter is in a restore, or a [ReaderAdapter.goTo].
 enum _Phase {
   /// Showing a CFI or the start. The first relocation settles, unless it
-  /// shows a stale CFI.
+  /// shows a stale CFI, or a CFI that landed on the page before the saved one.
   target,
+
+  /// Stepped one page on from a CFI that showed the page before. Waiting for
+  /// that page.
+  probe,
+
+  /// The next page wasn't the saved one, so the CFI was inside the page first
+  /// shown. Stepped back, and waiting for that page.
+  probeBack,
 
   /// Showing a chapter's href. Waiting for the first relocation in it.
   chapter,
@@ -365,6 +380,9 @@ class EpubReaderAdapter implements ReaderAdapter {
   String? _targetChapter;
   int _targetPage = 1;
   int _stepFromPage = 0;
+
+  // The start CFI of the page the probe is stepping away from.
+  String? _probeFrom;
   Timer? _restoreTimer;
 
   EpubLocation? _lastLocation;
@@ -373,10 +391,13 @@ class EpubReaderAdapter implements ReaderAdapter {
   ReaderProgress? _lastEmitted;
 
   _Touch? _down;
-  bool _selecting = false;
+  final ValueNotifier<bool> _selecting = ValueNotifier<bool>(false);
 
   /// What the viewer opens at (see [RestorePlan.initialTarget]).
   String? get initialTarget => _openPlan.initialTarget;
+
+  /// Whether text is selected, for the renderer's Back guard.
+  ValueListenable<bool> get selecting => _selecting;
 
   @override
   Widget buildRenderer(BuildContext context) {
@@ -494,6 +515,7 @@ class EpubReaderAdapter implements ReaderAdapter {
     _progress.close();
     _loadErrors.close();
     _taps.close();
+    _selecting.dispose();
   }
 
   // The viewer's callbacks.
@@ -680,9 +702,27 @@ class EpubReaderAdapter implements ReaderAdapter {
       case _Phase.target:
         if (_isStaleCfi(location)) {
           _fallBackToHref();
+        } else if (_showsPageBeforeCfi(location)) {
+          _probeFrom = location.startCfi;
+          _phase = _Phase.probe;
+          _navigator.next();
         } else {
           _settle(location);
         }
+      case _Phase.probe:
+        // A repeat of the page the probe left.
+        if (location.startCfi == _probeFrom) return;
+        if (location.startCfi == _plan.cfi) {
+          _settle(location);
+          return;
+        }
+        // The saved CFI is inside the first page: the layout has changed.
+        _probeFrom = location.startCfi;
+        _phase = _Phase.probeBack;
+        _navigator.previous();
+      case _Phase.probeBack:
+        if (location.startCfi == _probeFrom) return;
+        _settle(location);
       case _Phase.chapter:
         // A relocation from elsewhere (a late one from the page before the
         // href was shown) isn't the chapter yet.
@@ -714,6 +754,10 @@ class EpubReaderAdapter implements ReaderAdapter {
         } else {
           _fallBackToStart();
         }
+      case _Phase.probe:
+      case _Phase.probeBack:
+        // A page is on screen.
+        _settle(_lastLocation);
       case _Phase.chapter:
       case _Phase.stepping:
       case _Phase.locations:
@@ -730,29 +774,50 @@ class EpubReaderAdapter implements ReaderAdapter {
   void handleTouchDown(double x, double y) {
     _anchor = null;
     if (_disposed) return;
-    _down = (x: x, y: y, at: _now(), inSelection: _selecting);
+    _down = (x: x, y: y, at: _now(), inSelection: _selecting.value);
   }
 
-  /// Emits a tap when the touch barely moved, was short, and no text was
-  /// selected when it started or ended. Anything else is a swipe, a long
-  /// press, or a touch that clears a selection.
+  /// A short touch that barely moved is a tap, unless text is selected (when
+  /// it started or now): then it clears the selection and is not a tap. Any
+  /// other touch is a swipe or a long press, and a long press or a handle drag
+  /// with a selection clears nothing. A down with no up (the viewer skips the
+  /// up for a link) is replaced by the next down, and emits nothing.
   void handleTouchUp(double x, double y) {
     if (_disposed) return;
     final _Touch? down = _down;
     _down = null;
-    if (down == null || down.inSelection || _selecting) return;
-    if ((x - down.x).abs() > _tapSlop || (y - down.y).abs() > _tapSlop) return;
-    if (_now().difference(down.at) >= _tapTime) return;
-    _taps.add(ReaderTap(x, y));
+    if (down == null) return;
+    final bool still =
+        (x - down.x).abs() <= _tapSlop && (y - down.y).abs() <= _tapSlop;
+    final bool short = _now().difference(down.at) < _tapTime;
+    if (down.inSelection || _selecting.value) {
+      if (still && short) clearSelection();
+      return;
+    }
+    if (still && short) _taps.add(ReaderTap(x, y));
   }
 
   /// Text is selected, or its handles are being dragged.
   void handleSelection() {
-    _selecting = true;
+    if (_disposed) return;
+    _selecting.value = true;
   }
 
   void handleDeselection() {
-    _selecting = false;
+    if (_disposed) return;
+    _selecting.value = false;
+  }
+
+  /// Clears the selected text. The state drops at once, so the next tap works
+  /// before the viewer reports that the selection is gone.
+  void clearSelection() {
+    if (_disposed) return;
+    _selecting.value = false;
+    try {
+      _navigator.clearSelection();
+    } catch (error, stack) {
+      _report(error, stack, 'while clearing the selection');
+    }
   }
 
   // The restore.
@@ -797,6 +862,24 @@ class EpubReaderAdapter implements ReaderAdapter {
         _hrefPath(saved) != _hrefPath(shown);
   }
 
+  /// The open restore of a saved CFI showed a page that doesn't start at the
+  /// CFI, and the chapter has a page after it. The saved start can be the line
+  /// break just before a page's first word, which `display` puts at the end of
+  /// the page before, so the saved page is probably the next one.
+  bool _showsPageBeforeCfi(EpubLocation location) {
+    final String? cfi = _plan.cfi;
+    final int? page = location.chapterPage;
+    final int? pages = location.chapterTotalPages;
+    return _openRun &&
+        _plan.kind == RestoreKind.cfi &&
+        !_hrefFallbackUsed &&
+        cfi != null &&
+        location.startCfi != cfi &&
+        page != null &&
+        pages != null &&
+        page < pages;
+  }
+
   void _stepOrSettle(EpubLocation location) {
     final int? page = location.chapterPage;
     if (page == null || page >= _targetPage) {
@@ -832,6 +915,7 @@ class EpubReaderAdapter implements ReaderAdapter {
     _hrefFallbackUsed = true;
     _awaitChapter(href);
     _navigator.display(href);
+    _startTimer();
   }
 
   void _fallBackToStart() {
@@ -848,6 +932,7 @@ class EpubReaderAdapter implements ReaderAdapter {
     _plan = const RestorePlan(kind: RestoreKind.start);
     _phase = _Phase.target;
     _navigator.display(_start);
+    _startTimer();
   }
 
   void _startTimer() {
@@ -864,11 +949,30 @@ class EpubReaderAdapter implements ReaderAdapter {
     _restoreTimer = null;
     if (_disposed || _failed || _phase == _Phase.settled) return;
     final EpubLocation? here = _lastLocation;
-    if (here != null || !_openRun) {
+    // On the open run, a timeout in the chapter phase means nothing in the href
+    // has shown, so whatever is on screen is outside it: take the start.
+    final bool chapterNeverShown =
+        _openRun && _phase == _Phase.chapter && !_startFallbackUsed;
+    if (!chapterNeverShown && (here != null || !_openRun)) {
       _settle(here);
       return;
     }
-    // Nothing is on screen: show the start, so the reader lands on a page.
+    // Nothing usable is on screen, and the spinner stays up while the next
+    // fallback is tried: the href, then the start. A timeout is never a load
+    // error.
+    if (!_startFallbackUsed) {
+      if (_phase == _Phase.target &&
+          _plan.kind == RestoreKind.cfi &&
+          !_hrefFallbackUsed &&
+          _plan.href != null) {
+        _fallBackToHref();
+      } else {
+        _fallBackToStart();
+      }
+      return;
+    }
+    // The start didn't show either: settle, and show the start once more, so
+    // the reader lands on a page if one ever comes.
     _settle(null);
     try {
       _navigator.display(_start);

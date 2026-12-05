@@ -387,6 +387,41 @@ void main() {
       expect(await store.deleteBook('a'), isA<DbOk<void>>());
     });
 
+    test(
+      'a listed book whose row is already gone is dropped, as notFound',
+      () async {
+        await seed(book('a', isFavorite: 1, lastRead: DateTime(2026, 12, 3)));
+        await seed(book('b'));
+        await Future.wait([
+          store.getBooks(),
+          store.getFavoriteBooks(),
+          store.getRecentlyReadBooks(),
+        ]);
+        expect(store.books, hasLength(2));
+        // The row goes underneath the store, so its lists still show the book.
+        expect(await database.deleteBook('a'), isA<DbOk<Object?>>());
+        expect(store.books.map((b) => b.id), ['a', 'b']);
+
+        final result = await store.deleteBook('a');
+
+        expect(result, _failsWith(DbFailureReason.notFound));
+        expect(store.books.map((b) => b.id), ['b']);
+        expect(store.favoriteBooks, isEmpty);
+        expect(store.recentlyReadBooks, isEmpty);
+      },
+    );
+
+    test('any other failure leaves the lists as they were', () async {
+      await seed(book('a'));
+      await store.getBooks();
+      await database.close();
+
+      final result = await store.deleteBook('a');
+
+      expect(result, _failsWith(DbFailureReason.unavailable));
+      expect(store.books.map((b) => b.id), ['a']);
+    });
+
     test('an absent id is notFound, and the bool adapter says false', () async {
       expect(
         await store.deleteBook('missing'),

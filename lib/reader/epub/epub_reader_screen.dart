@@ -1,4 +1,5 @@
 import 'package:arcana_ebook_reader/reader/epub/epub_reader_adapter.dart';
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter_epub_viewer/flutter_epub_viewer.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -39,7 +40,7 @@ class _EpubReaderScreenState extends State<EpubReaderScreen> {
   @override
   Widget build(BuildContext context) {
     final EpubReaderAdapter adapter = widget.adapter;
-    return EpubViewer(
+    final Widget viewer = EpubViewer(
       epubSource: _source,
       epubController: adapter.controller,
       initialCfi: adapter.initialTarget,
@@ -59,6 +60,47 @@ class _EpubReaderScreenState extends State<EpubReaderScreen> {
       onSelection: (_, _, _, _) => adapter.handleSelection(),
       onSelectionChanging: adapter.handleSelection,
       onDeselection: adapter.handleDeselection,
+    );
+    return EpubSelectionBackGuard(
+      selected: adapter.selecting,
+      onClear: adapter.clearSelection,
+      child: viewer,
+    );
+  }
+}
+
+/// Makes the first Back clear a text selection, so the next Back leaves. While
+/// [selected] is true the pop is refused and [onClear] runs; the shell's own
+/// `PopScope` then pops and flushes the position on the Back after that.
+///
+/// The viewer is passed through the builder's `child`, so a selection change
+/// never rebuilds it.
+class EpubSelectionBackGuard extends StatelessWidget {
+  const EpubSelectionBackGuard({
+    super.key,
+    required this.selected,
+    required this.onClear,
+    required this.child,
+  });
+
+  final ValueListenable<bool> selected;
+  final VoidCallback onClear;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<bool>(
+      valueListenable: selected,
+      child: child,
+      builder: (BuildContext context, bool isSelected, Widget? child) {
+        return PopScope(
+          canPop: !isSelected,
+          onPopInvokedWithResult: (bool didPop, Object? result) {
+            if (!didPop && selected.value) onClear();
+          },
+          child: child!,
+        );
+      },
     );
   }
 }

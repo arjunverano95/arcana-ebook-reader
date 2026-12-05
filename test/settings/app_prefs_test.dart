@@ -1,5 +1,6 @@
 import 'package:arcana_ebook_reader/settings/app_prefs.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 import 'package:shared_preferences_platform_interface/types.dart';
@@ -136,5 +137,81 @@ void main() {
 
     expect(prefs.libraryView, LibraryView.list);
     expect(prefs.librarySort, LibrarySort.titleDesc);
+  });
+
+  group('theme mode', () {
+    test('an empty store gives the system mode', () async {
+      final AppPrefs prefs = await AppPrefs.load();
+
+      expect(prefs.themeMode, ThemeMode.system);
+      expect(prefs.themeModeListenable.value, ThemeMode.system);
+    });
+
+    test('every mode survives a reload', () async {
+      for (final ThemeMode mode in ThemeMode.values) {
+        await (await AppPrefs.load()).setThemeMode(mode);
+        expect((await AppPrefs.load()).themeMode, mode);
+      }
+    });
+
+    test('setting a mode notifies the listenable', () async {
+      final AppPrefs prefs = await AppPrefs.load();
+      final List<ThemeMode> seen = <ThemeMode>[];
+      prefs.themeModeListenable.addListener(
+        () => seen.add(prefs.themeModeListenable.value),
+      );
+
+      await prefs.setThemeMode(ThemeMode.dark);
+      await prefs.setThemeMode(ThemeMode.light);
+
+      expect(seen, <ThemeMode>[ThemeMode.dark, ThemeMode.light]);
+      expect(prefs.themeMode, ThemeMode.light);
+    });
+
+    test('an unknown stored value falls back to the system mode', () async {
+      SharedPreferencesAsyncPlatform.instance =
+          InMemorySharedPreferencesAsync.withData({
+            AppPrefs.themeModeKey: 'sepia',
+          });
+
+      expect((await AppPrefs.load()).themeMode, ThemeMode.system);
+    });
+
+    test('a stored value of the wrong type falls back to system', () async {
+      SharedPreferencesAsyncPlatform.instance =
+          InMemorySharedPreferencesAsync.withData({AppPrefs.themeModeKey: 2});
+
+      expect((await AppPrefs.load()).themeMode, ThemeMode.system);
+    });
+
+    test('load does not throw when the platform fails to read', () async {
+      SharedPreferencesAsyncPlatform.instance = _FailingPlatform(
+        failReads: true,
+      );
+
+      expect((await AppPrefs.load()).themeMode, ThemeMode.system);
+    });
+
+    test('without storage, the mode is kept for the session', () async {
+      SharedPreferencesAsyncPlatform.instance = _FailingPlatform(
+        failReads: true,
+      );
+      final AppPrefs prefs = await AppPrefs.load();
+
+      await prefs.setThemeMode(ThemeMode.dark);
+
+      expect(prefs.themeMode, ThemeMode.dark);
+    });
+
+    test('a failed write is swallowed and the mode still updates', () async {
+      SharedPreferencesAsyncPlatform.instance = _FailingPlatform(
+        failWrites: true,
+      );
+      final AppPrefs prefs = await AppPrefs.load();
+
+      await prefs.setThemeMode(ThemeMode.light);
+
+      expect(prefs.themeMode, ThemeMode.light);
+    });
   });
 }

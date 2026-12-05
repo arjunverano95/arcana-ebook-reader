@@ -42,10 +42,10 @@ abstract class EpubNavigator {
   Future<void> rerender();
 
   /// The text between [startCfi] and [endCfi], or null when the viewer gives
-  /// none. A re-anchor asks for the text from its anchor to the end of the
-  /// page it landed on: when that is blank, the anchor is the whitespace that
-  /// ends the page before. An anchor after the page's end gives a collapsed
-  /// range, and so `''`.
+  /// none. A layout change's re-anchor asks for the text from its anchor to
+  /// the end of the page it landed on. An anchor at or past the page's end
+  /// gives a collapsed range, and so `''`. Images are left out, so a range
+  /// that holds only an image reads as whitespace, not `''`.
   Future<String?> textBetween(String startCfi, String endCfi);
 }
 
@@ -317,7 +317,7 @@ class EpubReaderAdapter implements ReaderAdapter {
        _initial = initial,
        _openPlan = planRestore(initial) {
     _navigator = navigator ?? EpubControllerNavigator(this.controller);
-    _begin(_openPlan, open: true);
+    _begin(_openPlan, open: true, probe: true);
   }
 
   /// The book file.
@@ -395,6 +395,10 @@ class EpubReaderAdapter implements ReaderAdapter {
   late RestorePlan _plan;
   late _Phase _phase;
   bool _openRun = true;
+
+  // Whether a CFI that shows the page before is probed: the open's restore
+  // and the open's re-anchor, never a goTo.
+  bool _probeRun = true;
   bool _hrefFallbackUsed = false;
   bool _startFallbackUsed = false;
   String? _targetChapter;
@@ -462,9 +466,16 @@ class EpubReaderAdapter implements ReaderAdapter {
   @override
   Future<void> goTo(ReadingPosition position) async {
     _anchor = null;
+    _show(position, probe: false);
+  }
+
+  /// Shows [position] the way [goTo] does: a target that can't be shown, or
+  /// a timeout, leaves the reader where it is. With [probe], a CFI that lands
+  /// on the page before is probed as the open's restore does.
+  void _show(ReadingPosition position, {required bool probe}) {
     if (_disposed || _failed) return;
     final RestorePlan plan = planRestore(position);
-    _begin(plan, open: false);
+    _begin(plan, open: false, probe: probe);
     _startTimer();
     switch (plan.kind) {
       case RestoreKind.cfi:
@@ -567,8 +578,8 @@ class EpubReaderAdapter implements ReaderAdapter {
   /// The first one starts the open. The viewer drops the CSS it was given at
   /// load (it registers the theme again without it before the first section
   /// renders), so the settings go out now, and that changes the layout. Once
-  /// the restore settles, the open position is shown again and checked (see
-  /// [_reanchor]), and [ready] waits for that.
+  /// the restore settles, the open position is shown again through the
+  /// restore's probe (see [_reanchor]), and [ready] waits for that.
   void handleEpubLoaded() {
     if (_disposed || _loaded) return;
     _loaded = true;
@@ -584,7 +595,7 @@ class EpubReaderAdapter implements ReaderAdapter {
       await _applyToViewer(settings, keepPlace: false);
       await _ready.future;
       final ReadingPosition? initial = _initial;
-      if (initial != null) await _reanchor(initial);
+      if (initial != null) await _reanchor(initial, open: true);
     } catch (error, stack) {
       _report(error, stack, 'while opening the book at its place');
     } finally {
@@ -665,35 +676,49 @@ class EpubReaderAdapter implements ReaderAdapter {
     }
     if (anchor == null || _disposed) return;
     try {
-      await _reanchor(anchor);
+      await _reanchor(anchor, open: false);
     } catch (error, stack) {
       _report(error, stack, "while keeping the reader's place");
     }
   }
 
-  /// Shows [anchor] again through [goTo], waits for it to settle, then checks
-  /// that the page holds the anchor's text.
+  /// Shows [anchor] again and waits for it to settle.
   ///
-  /// An epub.js page start is mostly the whitespace before the page's first
-  /// word, and displaying it again can land on the page before, which that
-  /// whitespace ends. So when no text lies between the anchor and the end of
-  /// the page shown, it steps one page on and waits for that page (at most
+  /// The [open]'s re-anchor shows it the way the open's restore does, with
+  /// the probe (see [_showsPageBeforeCfi]), which owns its step: there is no
+  /// check after it. A goTo can't land an anchor right that only the probe
+  /// does (a paragraph start shown on the page before, with its text on it).
+  ///
+  /// A layout change's re-anchor shows it through [goTo], then checks that
+  /// the page holds the anchor's text. An epub.js page start is mostly the
+  /// whitespace before the page's first word, and displaying it again can
+  /// land on the page before, which that whitespace ends. The text from the
+  /// anchor to the end of the page shown is then `''`, a collapsed range: the
+  /// anchor is at or past the page's end. Whitespace alone is not that: the
+  /// text read leaves out images, so an anchor on a cover or a picture page
+  /// reads as whitespace and stays. So on `''`, unless the page starts at the
+  /// anchor, it steps one page on and waits for that page (at most
   /// [restoreTimeout]), so a late report of it is never taken for the next
   /// goTo's page. There is no check when the reader or a newer layout change
   /// has moved on, when the anchor has no CFI, when the page shown isn't in
   /// the anchor's chapter (the goTo fell back), or when it is the chapter's
   /// last.
-  Future<void> _reanchor(ReadingPosition anchor) async {
+  Future<void> _reanchor(ReadingPosition anchor, {required bool open}) async {
     if (_disposed || _failed) return;
     final Completer<void> settled = _settleWaiter = Completer<void>();
     try {
-      await goTo(anchor);
+      if (open) {
+        _show(anchor, probe: true);
+      } else {
+        await goTo(anchor);
+      }
     } finally {
       // goTo clears the anchor; the next change in this run keeps the same
       // one. A touch during the wait clears it again.
       _anchor = anchor;
     }
     await settled.future;
+    if (open) return;
     final EpubLocation? location = _lastLocation;
     final String? cfi = anchor.cfi;
     final String? href = anchor.href;
@@ -713,7 +738,8 @@ class EpubReaderAdapter implements ReaderAdapter {
       _report(error, stack, 'while checking where the reader landed');
       return;
     }
-    if (text == null || text.trim().isNotEmpty) return;
+    // Only a collapsed range puts the anchor past the page shown.
+    if (text == null || text.isNotEmpty || location.startCfi == cfi) return;
     if (!_stillAnchoring(anchor)) return;
     final Completer<void> moved = _relocationWaiter = Completer<void>();
     _steppedFrom = location.startCfi;
@@ -915,9 +941,10 @@ class EpubReaderAdapter implements ReaderAdapter {
 
   // The restore.
 
-  void _begin(RestorePlan plan, {required bool open}) {
+  void _begin(RestorePlan plan, {required bool open, required bool probe}) {
     _plan = plan;
     _openRun = open;
+    _probeRun = probe;
     _hrefFallbackUsed = false;
     _startFallbackUsed = false;
     switch (plan.kind) {
@@ -955,15 +982,16 @@ class EpubReaderAdapter implements ReaderAdapter {
         _hrefPath(saved) != _hrefPath(shown);
   }
 
-  /// The open restore of a saved CFI showed a page that doesn't start at the
-  /// CFI, and the chapter has a page after it. The saved start can be the line
-  /// break just before a page's first word, which `display` puts at the end of
-  /// the page before, so the saved page is probably the next one.
+  /// A restore that probes (the open's, and the open's re-anchor) of a saved
+  /// CFI showed a page that doesn't start at the CFI, and the chapter has a
+  /// page after it. The saved start can be the line break just before a page's
+  /// first word, which `display` puts at the end of the page before, so the
+  /// saved page is probably the next one.
   bool _showsPageBeforeCfi(EpubLocation location) {
     final String? cfi = _plan.cfi;
     final int? page = location.chapterPage;
     final int? pages = location.chapterTotalPages;
-    return _openRun &&
+    return _probeRun &&
         _plan.kind == RestoreKind.cfi &&
         !_hrefFallbackUsed &&
         cfi != null &&

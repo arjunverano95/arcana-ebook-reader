@@ -1808,16 +1808,11 @@ void main() {
       expect(reader.calls, <String>['theme', 'relayout', 'display $_savedCfi']);
       expect(reader.ready, isFalse);
 
-      // The open position's relocation settles, and the check finds its text.
+      // The open position's relocation settles.
       reader.adapter.handleRelocated(_loc(cfi: _savedCfi, page: 5));
       await tester.pump();
       expect(reader.ready, isTrue);
-      expect(reader.calls, <String>[
-        'theme',
-        'relayout',
-        'display $_savedCfi',
-        'text $_savedCfi $_savedCfi-end',
-      ]);
+      expect(reader.calls, hasLength(3));
       expect(reader.emitted.last.position.cfi, _savedCfi);
 
       await _close(tester, reader);
@@ -1891,12 +1886,10 @@ void main() {
       await tester.pump();
 
       expect(reader.ready, isTrue);
-      // A colour-only change waiting doesn't stop the open's check.
       expect(reader.calls, <String>[
         'theme',
         'relayout',
         'display $_savedCfi',
-        'text $_savedCfi $_savedCfi-end',
         'theme',
       ]);
       expect(reader.navigator.themes.last.foregroundColor, palettes.sepia.text);
@@ -1932,7 +1925,6 @@ void main() {
             'theme',
             'relayout',
             'display $_savedCfi',
-            'text $_savedCfi $_savedCfi-end',
           ]);
           await _close(tester, reader);
         } finally {
@@ -2229,21 +2221,22 @@ void main() {
     // The anchor's page, one on.
     const String after = 'epubcfi(after)';
 
-    /// Opens [saved] with [settings]; the restore settles on its page and
-    /// the open shows it again.
-    Future<_Reader> openAtSaved(WidgetTester tester) async {
-      final _Reader reader = await _openWith(tester, settings, initial: saved);
-      reader.adapter.handleRelocated(_loc(cfi: _savedCfi, page: 5));
-      await tester.pump();
-      expect(reader.calls, <String>['theme', 'relayout', 'display $_savedCfi']);
-      return reader;
-    }
+    /// Nothing asked the viewer for text.
+    void expectNoCheck(_Reader reader) =>
+        expect(reader.calls, everyElement(isNot(startsWith('text '))));
+
+    /// The CFIs of every position emitted.
+    List<String?> emittedCfis(_Reader reader) => <String?>[
+      for (final ReaderProgress progress in reader.emitted)
+        progress.position.cfi,
+    ];
 
     /// A reader settled at [_cfiA], after a font size change whose re-display
-    /// landed on [before], where the check found no text and stepped on.
+    /// landed on [before], where the check read a collapsed range and stepped
+    /// on.
     Future<_Reader> steppedAfterChange(WidgetTester tester) async {
       final _Reader reader = await _settledWith(tester, light);
-      reader.navigator.between = ' \n ';
+      reader.navigator.between = '';
       await reader.adapter.applySettings(light.copyWith(fontSize: 22));
       await tester.pump();
       reader.adapter.handleRelocated(_loc(cfi: before, page: 2));
@@ -2258,58 +2251,156 @@ void main() {
       return reader;
     }
 
-    testWidgets('at the open, blank text after the re-display steps one page '
-        'on, and ready waits for that page', (WidgetTester tester) async {
-      final _Reader reader = await openAtSaved(tester);
-      reader.navigator.between = ' \n ';
-
+    testWidgets('the open re-anchors through the probe: a page-start CFI shown '
+        'on the page before steps on once, ready waits for the saved page, '
+        'and nothing is checked', (WidgetTester tester) async {
+      final _Reader reader = await _openWith(tester, settings, initial: saved);
+      reader.navigator.between = '';
+      // The restore probes its way to the saved page.
       reader.adapter.handleRelocated(_loc(cfi: before, page: 4));
+      reader.adapter.handleRelocated(_loc(cfi: _savedCfi, page: 5));
       await tester.pump();
       expect(reader.calls, <String>[
         'theme',
         'relayout',
-        'display $_savedCfi',
-        'text $_savedCfi $before-end',
         'next',
+        'display $_savedCfi',
       ]);
-      expect(reader.ready, isFalse);
 
-      reader.adapter.handleRelocated(_loc(cfi: after, page: 5));
+      // The re-display lands on the page before too.
+      reader.adapter.handleRelocated(_loc(cfi: before, page: 4));
       await tester.pump();
-      expect(reader.ready, isTrue);
-      expect(reader.calls, hasLength(5));
-      expect(reader.emitted.last.position.cfi, after);
-
-      await _close(tester, reader);
-    });
-
-    testWidgets('at the open, text after the re-display steps nothing', (
-      WidgetTester tester,
-    ) async {
-      final _Reader reader = await openAtSaved(tester);
+      expect(reader.calls.sublist(4), <String>['next']);
+      expect(reader.ready, isFalse);
 
       reader.adapter.handleRelocated(_loc(cfi: _savedCfi, page: 5));
       await tester.pump();
 
       expect(reader.ready, isTrue);
-      expect(reader.calls, <String>[
-        'theme',
-        'relayout',
-        'display $_savedCfi',
-        'text $_savedCfi $_savedCfi-end',
-      ]);
+      expect(reader.calls.sublist(4), <String>['next']);
+      expectNoCheck(reader);
+      expect(emittedCfis(reader), <String>[_savedCfi, _savedCfi]);
 
       await _close(tester, reader);
     });
 
-    testWidgets('the open\'s check asks for the text from the open position '
-        'to the end of the page shown', (WidgetTester tester) async {
-      final _Reader reader = await openAtSaved(tester);
+    testWidgets('the open re-anchors a CFI saved before the href was kept the '
+        'same way', (WidgetTester tester) async {
+      final _Reader reader = await _openWith(
+        tester,
+        settings,
+        initial: const ReadingPosition.epub(cfi: _savedCfi),
+      );
+      reader.navigator.between = '';
+      reader.adapter.handleRelocated(_loc(cfi: _savedCfi, page: 5));
+      await tester.pump();
+      expect(reader.calls, <String>['theme', 'relayout', 'display $_savedCfi']);
 
-      reader.adapter.handleRelocated(_loc(cfi: 'epubcfi(shown)', page: 5));
+      reader.adapter.handleRelocated(_loc(cfi: before, page: 4));
+      await tester.pump();
+      reader.adapter.handleRelocated(_loc(cfi: _savedCfi, page: 5));
       await tester.pump();
 
-      expect(reader.calls.last, 'text $_savedCfi epubcfi(shown)-end');
+      expect(reader.ready, isTrue);
+      expect(reader.calls.sublist(3), <String>['next']);
+      expectNoCheck(reader);
+      expect(reader.emitted.last.position.cfi, _savedCfi);
+
+      await _close(tester, reader);
+    });
+
+    testWidgets('the open re-anchors a CFI that isn\'t a page start in this '
+        'layout: the probe steps on and back, and settles on the page that '
+        'holds it', (WidgetTester tester) async {
+      // Saved under other settings: the CFI is inside the page that holds it.
+      const String holds = 'epubcfi(/6/6!/4/2/24:0)';
+      const String next = 'epubcfi(/6/6!/4/2/34:0)';
+      final _Reader reader = await _openWith(tester, settings, initial: saved);
+      reader.navigator.between = '';
+      for (int run = 0; run < 2; run++) {
+        reader.adapter.handleRelocated(_loc(cfi: holds, page: 5));
+        reader.adapter.handleRelocated(_loc(cfi: next, page: 6));
+        reader.adapter.handleRelocated(_loc(cfi: holds, page: 5));
+        await tester.pump();
+      }
+
+      expect(reader.ready, isTrue);
+      expect(reader.calls, <String>[
+        'theme',
+        'relayout',
+        'next',
+        'previous',
+        'display $_savedCfi',
+        'next',
+        'previous',
+      ]);
+      expectNoCheck(reader);
+      expect(emittedCfis(reader), <String>[holds, holds]);
+
+      await _close(tester, reader);
+    });
+
+    testWidgets('the open re-anchors a CFI whose first page starts at it with '
+        'no step and no check', (WidgetTester tester) async {
+      final _Reader reader = await _openWith(tester, settings, initial: saved);
+      reader.navigator.between = '';
+      reader.adapter.handleRelocated(_loc(cfi: _savedCfi, page: 5));
+      await tester.pump();
+      reader.adapter.handleRelocated(_loc(cfi: _savedCfi, page: 5));
+      await tester.pump();
+
+      expect(reader.ready, isTrue);
+      expect(reader.calls, <String>['theme', 'relayout', 'display $_savedCfi']);
+      expect(emittedCfis(reader), <String>[_savedCfi, _savedCfi]);
+
+      await _close(tester, reader);
+    });
+
+    testWidgets('after a layout change, an anchor on a page with only an image '
+        'after it (whitespace text) stays put', (WidgetTester tester) async {
+      final _Reader reader = await _settledWith(tester, light);
+      reader.navigator.between = '\n  ';
+
+      await reader.adapter.applySettings(light.copyWith(fontSize: 22));
+      await tester.pump();
+      reader.adapter.handleRelocated(
+        _loc(cfi: 'epubcfi(cover)', page: 1, pages: 2),
+      );
+      await tester.pump();
+      // Nothing waits for a step: the next change goes out at once.
+      await reader.adapter.applySettings(light.copyWith(fontSize: 25));
+      await tester.pump();
+
+      expect(reader.calls, <String>[
+        'theme',
+        'relayout',
+        'display $_cfiA',
+        'text $_cfiA epubcfi(cover)-end',
+        'theme',
+        'relayout',
+        'display $_cfiA',
+      ]);
+      expect(reader.emitted.last.position.cfi, 'epubcfi(cover)');
+
+      await _close(tester, reader);
+    });
+
+    testWidgets('after a layout change, a page that starts at the anchor never '
+        'steps, even when the text read is empty', (WidgetTester tester) async {
+      final _Reader reader = await _settledWith(tester, light);
+      reader.navigator.between = '';
+
+      await reader.adapter.applySettings(light.copyWith(fontSize: 22));
+      await tester.pump();
+      reader.adapter.handleRelocated(_loc(cfi: _cfiA, page: 2));
+      await tester.pump();
+
+      expect(reader.calls, <String>[
+        'theme',
+        'relayout',
+        'display $_cfiA',
+        'text $_cfiA $_cfiA-end',
+      ]);
 
       await _close(tester, reader);
     });
@@ -2448,19 +2539,27 @@ void main() {
       );
       reader.navigator.between = '';
 
-      // The restore steps to page 5 of 9, and so does the re-display.
+      // The restore steps to page 5 of 9, and so does the open's re-display.
       for (int run = 0; run < 2; run++) {
         reader.adapter.handleRelocated(_loc(page: 1));
         await tester.pump();
         reader.adapter.handleRelocated(_loc(cfi: 'epubcfi(page 5)', page: 5));
         await tester.pump();
       }
-
       expect(reader.ready, isTrue);
+      reader.navigator.calls.clear();
+
+      // The first change keeps the open position, which has no CFI.
+      await reader.adapter.applySettings(settings.copyWith(fontSize: 28));
+      await tester.pump();
+      reader.adapter.handleRelocated(_loc(page: 1));
+      await tester.pump();
+      reader.adapter.handleRelocated(_loc(cfi: 'epubcfi(page 5)', page: 5));
+      await tester.pump();
+
       expect(reader.calls, <String>[
         'theme',
         'relayout',
-        'next',
         'display $_ch2',
         'next',
       ]);

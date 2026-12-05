@@ -27,6 +27,14 @@ class EpubLocation {
   /// no page list.
   String? printedPage;
 
+  /// Spine href of the chapter the page starts in (relative to the package
+  /// folder, without a fragment), or null when epub.js doesn't report one.
+  String? href;
+
+  /// Whether the book's locations existed when [progress] was computed. While
+  /// false, [progress] is a placeholder and not a reading position.
+  bool locationsReady;
+
   EpubLocation({
     required this.startCfi,
     required this.endCfi,
@@ -36,6 +44,8 @@ class EpubLocation {
     this.chapterPage,
     this.chapterTotalPages,
     this.printedPage,
+    this.href,
+    this.locationsReady = false,
   });
 
   factory EpubLocation.fromJson(Map<String, dynamic> json) => EpubLocation(
@@ -47,6 +57,8 @@ class EpubLocation {
         chapterPage: (json['chapterPage'] as num?)?.toInt(),
         chapterTotalPages: (json['chapterTotalPages'] as num?)?.toInt(),
         printedPage: json['printedPage'] as String?,
+        href: json['href'] as String?,
+        locationsReady: json['locationsReady'] as bool? ?? false,
       );
 
   Map<String, dynamic> toJson() => {
@@ -58,5 +70,7 @@ class EpubLocation {
         'chapterPage': chapterPage,
         'chapterTotalPages': chapterTotalPages,
         'printedPage': printedPage,
+        'href': href,
+        'locationsReady': locationsReady,
       };
 }

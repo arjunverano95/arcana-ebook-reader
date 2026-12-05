@@ -9,6 +9,7 @@ import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import '../models/epub_context_menu.dart';
 import '../server/epub_book_server.dart';
 import 'epub_web_view_interface.dart';
+import 'epub_web_view_policy.dart';
 
 /// Maps the package-owned [EpubContextMenu] to the plugin's native menu.
 ContextMenu? _toNativeContextMenu(Object? menu, {required bool suppress}) {
@@ -130,6 +131,7 @@ class _IoEpubViewState extends State<_IoEpubView> {
     // URLs reach Dart: the reader's own assets load from file:///android_asset,
     // which is never intercepted.
     useShouldInterceptRequest: EpubBookServer.usesInterception,
+    useShouldOverrideUrlLoading: true,
   )..disableVerticalScroll = widget.config.disableVerticalScroll;
 
   @override
@@ -186,7 +188,9 @@ class _IoEpubViewState extends State<_IoEpubView> {
         onPermissionRequest: (controller, request) async {
           return PermissionResponse(
             resources: request.resources,
-            action: PermissionResponseAction.GRANT,
+            action: epubAllowsPermissionRequest()
+                ? PermissionResponseAction.GRANT
+                : PermissionResponseAction.DENY,
           );
         },
         shouldInterceptRequest: EpubBookServer.usesInterception
@@ -204,7 +208,19 @@ class _IoEpubViewState extends State<_IoEpubView> {
               }
             : null,
         shouldOverrideUrlLoading: (controller, navigationAction) async {
-          return NavigationActionPolicy.ALLOW;
+          // Only Android ships. iOS and macOS load their start page from
+          // other file and localhost URLs, so they keep allowing everything.
+          if (defaultTargetPlatform != TargetPlatform.android) {
+            return NavigationActionPolicy.ALLOW;
+          }
+          // A cancelled link is opened nowhere.
+          return epubAllowsNavigation(
+                navigationAction.request.url?.uriValue,
+                isForMainFrame: navigationAction.isForMainFrame,
+                interceptHost: EpubBookServer.interceptHost,
+              )
+              ? NavigationActionPolicy.ALLOW
+              : NavigationActionPolicy.CANCEL;
         },
         onReceivedError: (controller, request, error) {
           if (kDebugMode) {

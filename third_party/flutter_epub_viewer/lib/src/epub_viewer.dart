@@ -50,6 +50,7 @@ class EpubViewer extends StatefulWidget {
     this.onTouchUp,
     this.onFootnoteTapped,
     this.onLoadError,
+    this.onDisplayError,
     this.initialLocations,
     this.onLocationsGenerated,
     this.suppressNativeContextMenu = false,
@@ -78,6 +79,10 @@ class EpubViewer extends StatefulWidget {
 
   ///Call back when epub is loaded and displayed
   final VoidCallback? onEpubLoaded;
+
+  /// Called when epub.js fails to display a target (a stale or bad CFI or
+  /// href). The app falls back to another target.
+  final VoidCallback? onDisplayError;
 
   /// Callback when the location are generated for epub, progress will be only available after this
   final VoidCallback? onLocationLoaded;
@@ -363,6 +368,10 @@ class _EpubViewerState extends State<EpubViewer> {
 
     controller.addHandler("displayed", (data) {
       widget.onEpubLoaded?.call();
+    });
+
+    controller.addHandler("displayError", (data) {
+      widget.onDisplayError?.call();
     });
 
     controller.addHandler("chapters", (data) async {

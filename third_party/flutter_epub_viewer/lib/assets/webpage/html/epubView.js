@@ -2084,7 +2084,10 @@ function locationPayload(location) {
     // Screen pages within the current chapter (paginated flow only).
     chapterPage: isScrolledFlow() ? null : displayedPage.page || null,
     chapterTotalPages: isScrolledFlow() ? null : displayedPage.total || null,
-    printedPage: printedPageFromCfi(location.start.cfi)
+    printedPage: printedPageFromCfi(location.start.cfi),
+    href: location.start.href || null,
+    // Same predicate as progressFromCfi, taken at the same moment as progress.
+    locationsReady: !!(book.locations && book.locations.length())
   };
   return Promise.all([
     cfiToXPath(location.start.cfi),

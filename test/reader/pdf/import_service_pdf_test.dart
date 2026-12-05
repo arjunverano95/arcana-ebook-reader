@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:arcana_ebook_reader/database/content_hash.dart';
 import 'package:arcana_ebook_reader/database/database.dart' as db;
 import 'package:arcana_ebook_reader/database/db_result.dart';
 import 'package:arcana_ebook_reader/formats/formats.dart';
@@ -43,13 +44,22 @@ void main() {
     await root.delete(recursive: true);
   });
 
-  ImportService service({PrepareImport? prepare, CheckPdf? checkPdf}) =>
-      ImportService(
-        booksDir: booksDir,
-        convertedDir: convertedDir,
-        prepare: prepare ?? _prepareSync,
-        checkPdf: checkPdf ?? checkPdfImport,
-      );
+  ImportService service({
+    PrepareImport? prepare,
+    CheckPdf? checkPdf,
+    Future<String?> Function(String path)? hashFile,
+    Future<DbResult<String?>> Function(String hash)? findBookIdByContentHash,
+    Future<DbResult<void>> Function(Book book)? addBook,
+  }) => ImportService(
+    booksDir: booksDir,
+    convertedDir: convertedDir,
+    prepare: prepare ?? _prepareSync,
+    checkPdf: checkPdf ?? checkPdfImport,
+    hashFile: hashFile ?? contentHashOfFile,
+    findBookIdByContentHash:
+        findBookIdByContentHash ?? DatabaseService.findBookIdByContentHash,
+    addBook: addBook ?? DatabaseService.addBook,
+  );
 
   Future<File> pickedPdf(String name, Uint8List bytes) =>
       writePdf(pickedDir, name, bytes);
@@ -131,6 +141,14 @@ void main() {
       final calls = <String>[];
       final checked = <String>[];
       final outcome = await service(
+        hashFile: (path) async {
+          calls.add('hash');
+          return contentHashOfFile(path);
+        },
+        findBookIdByContentHash: (hash) async {
+          calls.add('lookup');
+          return DbOk<String?>(null);
+        },
         prepare: (f, {required outDir}) {
           calls.add('prepare');
           return _prepareSync(f, outDir: outDir);
@@ -140,11 +158,43 @@ void main() {
           checked.add(f.path);
           return const PdfImportCheck(pageCount: 1);
         },
+        addBook: (book) {
+          calls.add('add');
+          return DatabaseService.addBook(book);
+        },
       ).importFile(file.path, fileName: 'order.pdf');
 
       expect(outcome, isA<ImportAdded>());
-      expect(calls, ['prepare', 'check']);
+      expect(calls, ['hash', 'lookup', 'prepare', 'check', 'add']);
       expect(checked, [file.path]);
+    });
+
+    test('a duplicate PDF is never checked', () async {
+      final file = await pickedPdf('dup.pdf', plainPdf());
+      var prepared = false;
+      var checked = false;
+      final outcome = await service(
+        findBookIdByContentHash: (hash) async => DbOk<String?>('existing-id'),
+        prepare: (f, {required outDir}) {
+          prepared = true;
+          return _prepareSync(f, outDir: outDir);
+        },
+        checkPdf: (_) async {
+          checked = true;
+          return const PdfImportCheck(pageCount: 1);
+        },
+      ).importFile(file.path, fileName: 'dup.pdf');
+
+      expect(
+        outcome,
+        isA<ImportDuplicate>().having(
+          (o) => o.existingBookId,
+          'existingBookId',
+          'existing-id',
+        ),
+      );
+      expect(prepared, isFalse);
+      expect(checked, isFalse);
     });
 
     test('a book that is not a PDF is never checked', () async {

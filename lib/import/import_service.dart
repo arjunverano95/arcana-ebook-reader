@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:arcana_ebook_reader/database/content_hash.dart';
 import 'package:arcana_ebook_reader/database/db_result.dart';
 import 'package:arcana_ebook_reader/formats/formats.dart';
 import 'package:arcana_ebook_reader/models/Book.dart';
@@ -77,13 +78,16 @@ typedef PrepareImport = Future<ImportResult> Function(
 /// for one that needs a password or can't be opened.
 typedef CheckPdf = Future<PdfImportCheck> Function(File file);
 
-/// Imports picked files one at a time: prepare, look the content up, copy
-/// into [booksDir], insert. Nothing throws out of it: every file comes back
-/// as an [ImportOutcome].
+/// Imports picked files one at a time: hash the picked file and look the
+/// content up (a null hash skips the lookup), then prepare, check a PDF with
+/// [checkPdf], copy into [booksDir], insert. A duplicate is found before
+/// anything is converted. Nothing throws out of it: every file comes back as
+/// an [ImportOutcome].
 class ImportService {
   ImportService({
     required this.booksDir,
     required this.convertedDir,
+    this.hashFile = contentHashOfFile,
     this.prepare = prepareImport,
     this.checkPdf = checkPdfImport,
     this.addBook = DatabaseService.addBook,
@@ -95,6 +99,7 @@ class ImportService {
 
   final Directory booksDir;
   final Directory convertedDir;
+  final Future<String?> Function(String path) hashFile;
   final PrepareImport prepare;
   final CheckPdf checkPdf;
   final Future<DbResult<void>> Function(Book book) addBook;
@@ -141,6 +146,25 @@ class ImportService {
   }
 
   Future<ImportOutcome> _import(String path, String fileName) async {
+    // A duplicate is recognised before any conversion. A file that can't be
+    // hashed skips the lookup: prepare reports what is wrong with it.
+    final hash = await hashFile(path);
+    if (hash != null) {
+      switch (await findBookIdByContentHash(hash)) {
+        case DbOk(value: final existingId?):
+          return ImportDuplicate(fileName, existingId);
+        case DbOk():
+          break;
+        case DbFailure(:final reason, :final cause):
+          logError(_tag, 'Lookup by content hash failed: $reason $cause');
+          return ImportFailed(
+            fileName,
+            _problemOfDb(reason),
+            _dbMessageOf(reason, cause),
+          );
+      }
+    }
+
     final ImportResult r;
     try {
       r = await prepare(File(path), outDir: convertedDir);
@@ -157,21 +181,6 @@ class ImportService {
         logError(_tag, error);
         return ImportFailed(fileName, _problemOf(error.kind), error.message);
       }
-    }
-
-    switch (await findBookIdByContentHash(r.sha256)) {
-      case DbOk(value: final existingId?):
-        await _dropDuplicateOutput(r, existingId);
-        return ImportDuplicate(fileName, existingId);
-      case DbOk():
-        break;
-      case DbFailure(:final reason, :final cause):
-        logError(_tag, 'Lookup by content hash failed: $reason $cause');
-        return ImportFailed(
-          fileName,
-          _problemOfDb(reason),
-          _dbMessageOf(reason, cause),
-        );
     }
 
     final id = const Uuid().v4();
@@ -235,8 +244,8 @@ class ImportService {
     }
   }
 
-  /// Removes the converted output a duplicate just wrote, unless it is the
-  /// file the existing book already uses. The path is named by hash and
+  /// Removes the converted output a duplicate found at the insert just wrote,
+  /// unless it is the file the existing book already uses. The path is named by hash and
   /// converter version, so it is the same file exactly when the existing
   /// book's converter version matches. A book that can't be read keeps the
   /// file: an orphan costs less than the file of a live book.

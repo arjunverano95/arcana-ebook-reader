@@ -39,6 +39,7 @@ dependencies:
   xml: 6.6.1
   html: 0.15.7
   charset: 2.0.1
+  shared_preferences: ^2.5.6
 
   # PDF reader and import check (lib/reader/pdf). Exact pin: 2.7+ needs MSVC to build. Licences: pdfrx and PDFium chain MIT/BSD, rxdart Apache-2.0.
   pdfrx: 2.6.6
@@ -58,6 +59,7 @@ dev_dependencies:
   # package. See that file for information about deactivating specific lint
   # rules and activating additional ones.
   flutter_lints: ^6.0.0
+  shared_preferences_platform_interface: ^2.4.2
 
 dependency_overrides:
   flutter_epub_viewer:

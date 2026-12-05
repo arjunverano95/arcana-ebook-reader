@@ -28,6 +28,19 @@ ReaderProgress _at(int n, {String? chapter, double? total}) {
   );
 }
 
+/// A fixed-layout position on [page] of [count], with an optional book
+/// percentage.
+ReaderProgress _page(int page, int count, {double? total, String? chapter}) {
+  return ReaderProgress(
+    position: ReadingPosition.page(
+      page: page,
+      pageCount: count,
+      totalProgression: total,
+    ),
+    chapterTitle: chapter,
+  );
+}
+
 DisplayFeature _cutout(Rect bounds) {
   return DisplayFeature(
     bounds: bounds,
@@ -60,6 +73,7 @@ Widget _app(
   GlobalKey<NavigatorState>? navigatorKey,
   EdgeInsets viewPadding = EdgeInsets.zero,
   List<DisplayFeature> features = const <DisplayFeature>[],
+  TextScaler? textScaler,
 }) {
   return MaterialApp(
     navigatorKey: navigatorKey,
@@ -71,6 +85,7 @@ Widget _app(
           viewPadding: viewPadding,
           padding: viewPadding,
           displayFeatures: features,
+          textScaler: textScaler,
         ),
         child: child!,
       );
@@ -463,6 +478,81 @@ void main() {
 
         expect(find.text('50%'), findsOneWidget);
         expect(find.text('Chapter 3'), findsNothing);
+
+        await _unmount(tester);
+      });
+
+      testWidgets('a page position shows "Page n of N" before the percentage', (
+        WidgetTester tester,
+      ) async {
+        final FakeReaderAdapter adapter = FakeReaderAdapter();
+        await _open(tester, adapter);
+        adapter.emitProgress(_page(12, 300, total: 0.04));
+        await tester.pump();
+
+        await _tapAndSettle(tester, adapter, 0.5);
+
+        expect(find.text('Page 12 of 300'), findsOneWidget);
+        expect(find.text('4%'), findsOneWidget);
+        expect(
+          tester.getTopLeft(find.text('Page 12 of 300')).dx,
+          lessThan(tester.getTopLeft(find.text('4%')).dx),
+        );
+
+        await _unmount(tester);
+      });
+
+      testWidgets('a page position with no totalProgression shows the page '
+          'label alone', (WidgetTester tester) async {
+        final FakeReaderAdapter adapter = FakeReaderAdapter();
+        await _open(tester, adapter);
+        adapter.emitProgress(_page(3, 10));
+        await tester.pump();
+
+        await _tapAndSettle(tester, adapter, 0.5);
+
+        expect(find.text('Page 3 of 10'), findsOneWidget);
+        expect(find.textContaining('%'), findsNothing);
+
+        await _unmount(tester);
+      });
+
+      testWidgets('an EPUB position shows no page label', (
+        WidgetTester tester,
+      ) async {
+        final FakeReaderAdapter adapter = FakeReaderAdapter();
+        await _open(tester, adapter);
+        adapter.emitProgress(_at(1, chapter: 'Chapter 3', total: 0.42));
+        await tester.pump();
+
+        await _tapAndSettle(tester, adapter, 0.5);
+
+        expect(find.textContaining('Page '), findsNothing);
+        expect(find.text('42%'), findsOneWidget);
+
+        await _unmount(tester);
+      });
+
+      testWidgets('a page position with a chapter and a percentage fits at '
+          '2x text on a 360 dp view', (WidgetTester tester) async {
+        tester.view.physicalSize = const Size(360, 800);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        final FakeReaderAdapter adapter = FakeReaderAdapter();
+        await tester.pumpWidget(
+          _app(_reader(adapter), textScaler: TextScaler.linear(2.0)),
+        );
+        adapter.readyCompleter.complete();
+        await tester.pumpAndSettle();
+        adapter.emitProgress(
+          _page(123, 456, total: 0.42, chapter: 'A very long chapter title'),
+        );
+        await tester.pump();
+
+        await _tapAndSettle(tester, adapter, 0.5);
+
+        expect(tester.takeException(), isNull);
+        expect(find.text('Page 123 of 456'), findsOneWidget);
 
         await _unmount(tester);
       });

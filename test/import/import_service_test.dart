@@ -50,6 +50,19 @@ base class _PickedFile extends PlatformFile {
 Future<ImportResult> _prepareSync(File f, {required Directory outDir}) async =>
     prepareImportSync(f, outDir: outDir);
 
+/// Wraps a [PrepareImport] and counts its calls.
+class _CountingPrepare {
+  _CountingPrepare([PrepareImport? inner]) : _inner = inner ?? _prepareSync;
+
+  final PrepareImport _inner;
+  int calls = 0;
+
+  Future<ImportResult> call(File f, {required Directory outDir}) {
+    calls++;
+    return _inner(f, outDir: outDir);
+  }
+}
+
 Matcher _failed(ImportProblem problem) =>
     isA<ImportFailed>().having((o) => o.problem, 'problem', problem);
 
@@ -79,6 +92,7 @@ void main() {
   });
 
   ImportService service({
+    Future<String?> Function(String path)? hashFile,
     PrepareImport prepare = _prepareSync,
     Future<DbResult<void>> Function(Book book)? addBook,
     Future<DbResult<String?>> Function(String hash)? findBookIdByContentHash,
@@ -88,6 +102,7 @@ void main() {
   }) => ImportService(
     booksDir: books ?? booksDir,
     convertedDir: converted ?? convertedDir,
+    hashFile: hashFile ?? contentHashOfFile,
     prepare: prepare,
     addBook: addBook ?? DatabaseService.addBook,
     findBookIdByContentHash:
@@ -324,6 +339,135 @@ void main() {
     expect(count(booksDir), 1);
   });
 
+  group('DECISION-27: a duplicate is recognised before any conversion', () {
+    test('the same TXT under two names: the second runs no prepare and '
+        'rewrites nothing', () async {
+      final path = fixturePath('txt/pride-utf8.txt');
+      final prepare = _CountingPrepare(prepareImport);
+      final svc = service(prepare: prepare.call);
+
+      final first = await svc.importFile(path, fileName: 'pride.txt');
+
+      expect(first, isA<ImportAdded>());
+      expect(prepare.calls, 1);
+      final converted = convertedDir.listSync().whereType<File>().single;
+      final bytes = converted.readAsBytesSync();
+      converted.setLastModifiedSync(DateTime.utc(2020, 1, 2, 3, 4, 5));
+      final mtime = converted.lastModifiedSync();
+
+      final second = await svc.importFile(path, fileName: 'Pride Copy.txt');
+
+      expect(
+        second,
+        isA<ImportDuplicate>().having(
+          (o) => o.existingBookId,
+          'existingBookId',
+          (first as ImportAdded).book.id,
+        ),
+      );
+      expect(prepare.calls, 1, reason: 'the second import ran no prepare');
+      final after = convertedDir.listSync().whereType<File>().single;
+      expect(after.path, converted.path);
+      expect(after.readAsBytesSync(), bytes);
+      expect(after.lastModifiedSync(), mtime);
+      expect(mtime.year, 2020, reason: 'the past mtime was set');
+      expect(count(booksDir), 1);
+      expect(await rows(), hasLength(1));
+    });
+
+    test('a hit on a real row returns its id and runs no prepare', () async {
+      final path = fixturePath('txt/pride-utf8.txt');
+      final added = await DatabaseService.addBook(
+        Book(
+          id: 'row',
+          title: 'Row',
+          author: 'Author',
+          addedDate: DateTime(2026, 12, 5),
+          isFavorite: 0,
+          filePath: path,
+          fileType: 'txt',
+          fileSize: 1,
+          lastReadLocator: '',
+          coverImageData: const <int>[],
+          contentHash: await contentHashOfFile(path),
+        ),
+      );
+      expect(added, isA<DbOk<void>>());
+      final prepare = _CountingPrepare();
+
+      final outcome = await service(
+        prepare: prepare.call,
+      ).importFile(path, fileName: 'anything.txt');
+
+      expect(
+        outcome,
+        isA<ImportDuplicate>().having((o) => o.existingBookId, 'id', 'row'),
+      );
+      expect(prepare.calls, 0);
+      expectNothingImported();
+      expect(await rows(), hasLength(1));
+    });
+
+    test('a null hash skips the lookup and goes on to prepare', () async {
+      var lookups = 0;
+      final prepare = _CountingPrepare();
+
+      final outcome = await service(
+        hashFile: (path) async => null,
+        prepare: prepare.call,
+        findBookIdByContentHash: (hash) async {
+          lookups++;
+          return const DbOk(null);
+        },
+      ).importFile(fixturePath('txt/pride-utf8.txt'), fileName: 'pride.txt');
+
+      expect(outcome, isA<ImportAdded>());
+      expect(lookups, 0);
+      expect(prepare.calls, 1);
+    });
+
+    test('a null hash on a file prepare rejects gives the kind row', () async {
+      var lookups = 0;
+      final prepare = _CountingPrepare(
+        (f, {required outDir}) async =>
+            throw const ImportException(ImportErrorKind.corrupt, 'damaged'),
+      );
+
+      final outcome = await service(
+        hashFile: (path) async => null,
+        prepare: prepare.call,
+        findBookIdByContentHash: (hash) async {
+          lookups++;
+          return const DbOk(null);
+        },
+      ).importFile(p.join(pickedDir.path, 'gone.epub'), fileName: 'gone.epub');
+
+      expect(outcome, _failed(ImportProblem.unreadable));
+      expect((outcome as ImportFailed).reason, 'damaged');
+      expect(lookups, 0);
+      expect(prepare.calls, 1);
+      expectNothingImported();
+    });
+
+    test('a file that cannot be read reaches the error row of prepare', () async {
+      var lookups = 0;
+      final prepare = _CountingPrepare(prepareImport);
+
+      final outcome = await service(
+        prepare: prepare.call,
+        findBookIdByContentHash: (hash) async {
+          lookups++;
+          return const DbOk(null);
+        },
+      ).importFile(p.join(pickedDir.path, 'missing.epub'), fileName: 'm.epub');
+
+      expect(outcome, isA<ImportFailed>());
+      expect(lookups, 0);
+      expect(prepare.calls, 1);
+      expectNothingImported();
+    });
+  });
+
   group('AC 4: a failed write leaves nothing behind', () {
     test('a copy that fails removes the converted output too', () async {
       final badBooks = Directory(p.join(blocker.path, 'books'));
@@ -362,8 +506,8 @@ void main() {
       expect(await rows(), hasLength(1));
     });
 
-    test('a duplicate of a book converted by another version deletes '
-        'the fresh output', () async {
+    test('a duplicate of a book converted by another version runs no prepare '
+        'and writes no output', () async {
       final path = fixturePath('txt/pride-utf8.txt');
       final hash = await contentHashOfFile(path);
       final existing = picked(
@@ -387,13 +531,17 @@ void main() {
         ),
       );
       expect(count(convertedDir), 0);
+      final prepare = _CountingPrepare();
 
-      final outcome = await service().importFile(path, fileName: 'pride.txt');
+      final outcome = await service(
+        prepare: prepare.call,
+      ).importFile(path, fileName: 'pride.txt');
 
       expect(
         outcome,
         isA<ImportDuplicate>().having((o) => o.existingBookId, 'id', 'old'),
       );
+      expect(prepare.calls, 0);
       expect(count(convertedDir), 0);
       expect(count(booksDir), 0);
       expect(await rows(), hasLength(1));
@@ -432,16 +580,21 @@ void main() {
     });
 
     test(
-      'a failed lookup keeps the converted output and copies nothing',
+      'a failed lookup runs no prepare and writes and copies nothing',
       () async {
+        final prepare = _CountingPrepare();
+
         final outcome = await service(
+          prepare: prepare.call,
           findBookIdByContentHash: (hash) async =>
               const DbFailure(DbFailureReason.unavailable, 'locked'),
         ).importFile(fixturePath('txt/pride-utf8.txt'), fileName: 'pride.txt');
 
         expect(outcome, _failed(ImportProblem.notSaved));
+        expect((outcome as ImportFailed).reason, 'locked');
+        expect(prepare.calls, 0);
         expect(count(booksDir), 0);
-        expect(count(convertedDir), 1);
+        expect(count(convertedDir), 0);
         expect(await rows(), isEmpty);
       },
     );

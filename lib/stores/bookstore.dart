@@ -1,7 +1,9 @@
 import 'package:arcana_ebook_reader/database/db_result.dart';
+import 'package:arcana_ebook_reader/import/import_service.dart';
 import 'package:arcana_ebook_reader/models/Book.dart';
 import 'package:arcana_ebook_reader/reader/position/reading_position.dart';
 import 'package:arcana_ebook_reader/services/database_service.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:mobx/mobx.dart';
 
 part 'bookstore.g.dart';
@@ -29,6 +31,27 @@ abstract class BookstoreBase with Store {
   /// their previous content on a failure.
   @observable
   DbFailureReason? loadError;
+
+  /// An import is running.
+  @observable
+  bool isImporting = false;
+
+  /// How many files the current or last import holds.
+  @observable
+  int importTotal = 0;
+
+  /// How many files of the current or last import have finished.
+  @observable
+  int importDone = 0;
+
+  /// The file being imported now, or null when no import is running.
+  @observable
+  String? importCurrentFile;
+
+  /// The outcomes of the current or last import, in pick order. They stay
+  /// after the import ends, for the summary, and reset when the next starts.
+  @observable
+  List<ImportOutcome> importOutcomes = const [];
 
   @action
   Future<void> getBooks() async {
@@ -138,6 +161,42 @@ abstract class BookstoreBase with Store {
   @action
   Future<void> refreshAll() async {
     await Future.wait([getBooks(), getFavoriteBooks(), getRecentlyReadBooks()]);
+  }
+
+  /// Imports [files] one at a time through [service], so the import counts
+  /// move per file. [service]'s `addBook` should be this store's [addBook]:
+  /// each added book then reaches [books], which Library and Home observe, as
+  /// it lands, with no full reload. An empty list, or a call while an import
+  /// is already running, returns an empty list and changes nothing.
+  @action
+  Future<List<ImportOutcome>> importFiles(
+    List<PlatformFile> files,
+    ImportService service,
+  ) async {
+    if (files.isEmpty || isImporting) return const [];
+    runInAction(() {
+      isImporting = true;
+      importTotal = files.length;
+      importDone = 0;
+      importOutcomes = const [];
+      importCurrentFile = files.first.name;
+    });
+    try {
+      for (final file in files) {
+        runInAction(() => importCurrentFile = file.name);
+        final outcome = (await service.importPicked([file])).single;
+        runInAction(() {
+          importOutcomes = [...importOutcomes, outcome];
+          importDone = importDone + 1;
+        });
+      }
+    } finally {
+      runInAction(() {
+        isImporting = false;
+        importCurrentFile = null;
+      });
+    }
+    return importOutcomes;
   }
 
   /// Re-reads one book (a single SELECT by id) and swaps it into the lists.

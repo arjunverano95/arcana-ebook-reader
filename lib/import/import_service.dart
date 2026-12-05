@@ -4,6 +4,7 @@ import 'package:arcana_ebook_reader/database/content_hash.dart';
 import 'package:arcana_ebook_reader/database/db_result.dart';
 import 'package:arcana_ebook_reader/formats/formats.dart';
 import 'package:arcana_ebook_reader/models/Book.dart';
+import 'package:arcana_ebook_reader/reader/pdf/pdf_import_check.dart';
 import 'package:arcana_ebook_reader/services/database_service.dart';
 import 'package:arcana_ebook_reader/util/log.dart';
 import 'package:file_picker/file_picker.dart';
@@ -73,16 +74,22 @@ typedef PrepareImport = Future<ImportResult> Function(
   required Directory outDir,
 });
 
+/// Opens a PDF and reads its page count and cover; throws [ImportException]
+/// for one that needs a password or can't be opened.
+typedef CheckPdf = Future<PdfImportCheck> Function(File file);
+
 /// Imports picked files one at a time: hash the picked file and look the
-/// content up (a null hash skips the lookup), then prepare, copy into
-/// [booksDir], insert. A duplicate is found before anything is converted.
-/// Nothing throws out of it: every file comes back as an [ImportOutcome].
+/// content up (a null hash skips the lookup), then prepare, check a PDF with
+/// [checkPdf], copy into [booksDir], insert. A duplicate is found before
+/// anything is converted. Nothing throws out of it: every file comes back as
+/// an [ImportOutcome].
 class ImportService {
   ImportService({
     required this.booksDir,
     required this.convertedDir,
     this.hashFile = contentHashOfFile,
     this.prepare = prepareImport,
+    this.checkPdf = checkPdfImport,
     this.addBook = DatabaseService.addBook,
     this.findBookIdByContentHash = DatabaseService.findBookIdByContentHash,
     this.getBook = DatabaseService.getBook,
@@ -94,6 +101,7 @@ class ImportService {
   final Directory convertedDir;
   final Future<String?> Function(String path) hashFile;
   final PrepareImport prepare;
+  final CheckPdf checkPdf;
   final Future<DbResult<void>> Function(Book book) addBook;
   final Future<DbResult<String?>> Function(String hash) findBookIdByContentHash;
   final Future<DbResult<Book>> Function(String id) getBook;
@@ -165,6 +173,16 @@ class ImportService {
       return ImportFailed(fileName, _problemOf(error.kind), error.message);
     }
 
+    PdfImportCheck? pdf;
+    if (r.format == BookFormat.pdf) {
+      try {
+        pdf = await checkPdf(File(path));
+      } on ImportException catch (error) {
+        logError(_tag, error);
+        return ImportFailed(fileName, _problemOf(error.kind), error.message);
+      }
+    }
+
     final id = const Uuid().v4();
     final copy = File(
       p.join(booksDir.path, '$id${p.extension(fileName).toLowerCase()}'),
@@ -191,8 +209,8 @@ class ImportService {
       fileType: r.format.name,
       fileSize: r.sourceBytes,
       lastReadLocator: '',
-      coverImageData: metadata.cover ?? const <int>[],
-      totalPages: metadata.pageCount,
+      coverImageData: metadata.cover ?? pdf?.cover ?? const <int>[],
+      totalPages: metadata.pageCount ?? pdf?.pageCount,
       description: metadata.description,
       publisher: metadata.publisher,
       language: metadata.language,

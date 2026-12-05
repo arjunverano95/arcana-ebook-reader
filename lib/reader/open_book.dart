@@ -10,6 +10,9 @@ import 'package:arcana_ebook_reader/reader/pages/cbz_reader_adapter.dart';
 import 'package:arcana_ebook_reader/reader/pdf/pdf_reader_adapter.dart';
 import 'package:arcana_ebook_reader/reader/position/reading_position.dart';
 import 'package:arcana_ebook_reader/reader/reader_adapter.dart';
+import 'package:arcana_ebook_reader/reader/sheets/bookmark_button.dart';
+import 'package:arcana_ebook_reader/reader/sheets/bookmarks_tab.dart';
+import 'package:arcana_ebook_reader/reader/sheets/contents_sheet.dart';
 import 'package:arcana_ebook_reader/reader/shell/reader_scaffold.dart';
 import 'package:arcana_ebook_reader/reader/text/converted_reader_adapter.dart';
 import 'package:arcana_ebook_reader/widgets/error_view.dart';
@@ -90,6 +93,9 @@ Future<void> openBook(
 
   final Future<DbResult<void>> Function(String, ReadingPosition) save =
       savePosition ?? env.bookstore.savePosition;
+  final DatabaseBookmarkStore bookmarks = DatabaseBookmarkStore(
+    bookId: book.id,
+  );
   late final MaterialPageRoute<void> route;
   route = MaterialPageRoute<void>(
     builder: (BuildContext context) => ReaderScaffold(
@@ -104,9 +110,12 @@ Future<void> openBook(
         }
       },
       onRemove: () => _remove(book, remove, route),
+      contentsSlot: contentsSlotFor(bookmarks),
+      bookmarkSlot: bookmarkSlotFor(bookmarks),
     ),
   );
   await nav.push(route);
+  bookmarks.dispose();
 }
 
 bool _fileExists(String path) => File(path).existsSync();

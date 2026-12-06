@@ -209,6 +209,35 @@ function loadBook(data, opts) {
     displayed = rendition.display()
   }
 
+  // Patch 8 (PATCHES.md): a resize before the first location. epub.js's
+  // manager.resize() clears the views, and Rendition.onResized shows the book
+  // again only once it has a location, so a resize during the first display
+  // leaves that display, and the view manager's queue, waiting for ever: no
+  // 'displayed' and no 'relocated'. Show the open's target again, once per
+  // burst of resizes. After the first location epub.js handles a resize itself.
+  var openRendition = rendition;
+  var openTarget = initialXPath ? undefined : (cfi || undefined);
+  var openRedisplayPending = false;
+  rendition.on("resized", function () {
+    if (loadToken !== currentLoadToken || rendition !== openRendition) return;
+    if (openRendition.location && openRendition.location.start) return;
+    if (openRedisplayPending) return;
+    openRedisplayPending = true;
+    setTimeout(function () {
+      openRedisplayPending = false;
+      if (loadToken !== currentLoadToken || rendition !== openRendition) return;
+      if (openRendition.location && openRendition.location.start) return;
+      // The views the resize removed never finish, so the queue's running
+      // task never resolves: empty it and let it start again.
+      var queue = openRendition.manager && openRendition.manager.q;
+      if (queue) {
+        queue.clear();
+        queue.running = undefined;
+      }
+      openRendition.display(openTarget);
+    }, 0);
+  });
+
   // Setup blocking immediately after rendition is created
   // Use setTimeout to ensure rendition object is fully initialized
   setTimeout(function () {

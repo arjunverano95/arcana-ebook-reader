@@ -76,6 +76,13 @@ Internal project documentation.
   - `EpubController.setEdgeSwipeInsets` calls the setter.
 - Why: in immersive-sticky mode the side-edge swipe that reveals the system bars reaches the page in full and turned it, so a gesture Back saved the place one page early. A cancelled touch already turned nothing. The app passes the system gesture insets, 0 under 3-button navigation.
 
+### 8. The open shown again after a resize before the first location
+
+- File: `lib/assets/webpage/html/epubView.js`.
+- Change: `loadBook` registers a `'resized'` handler on the new rendition, right after the initial display. While the rendition has no `location.start`, a resize empties the view manager's queue (`queue.clear()`, `queue.running = undefined`) and shows the open's target again (`rendition.display(cfi)`, or `display()` with no CFI or when the open goes through the XPath). It runs once per burst of resizes, only for the current load, and does nothing once the first location exists.
+- Why: epub.js's `DefaultViewManager.resize` clears the views (`dist/epub.js:3922`), and `Rendition.onResized` shows the book again only when `this.location.start` exists (`dist/epub.js:7949`). A resize during the first display therefore leaves that display waiting for ever: the continuous manager's `fill()`/`check()` run on its `Queue` (`:9826-9841`), and `Queue.run` (`:3127-3143`) waits on views that were removed, so the queue never moves on. The app saw the open settle on its 10 s clock with no settings sent, on page 1, with no turns (converted MOBI and TXT books). The handler touches the queue's private `running` field, only before the first location and only for the current load.
+- Drop it when: upstream epub.js's `Rendition.onResized` shows the book again when there is no location, or its `resize()` no longer clears the views of a display in progress.
+
 ## Why it is vendored
 
 The package can't be configured to do any of this from outside. Arcana is offline-only and ships without INTERNET, and the book content it opens is untrusted, so the web view settings and handlers had to change at the source.
@@ -93,7 +100,7 @@ dependency_overrides:
 ## On upgrade
 
 1. Copy the new version's `lib/`, `pubspec.yaml` and `LICENSE` over this folder.
-2. Re-apply all seven changes above: the `blockNetworkLoads` line, the policy file with its barrel export and the three `epub_web_view_io.dart` edits, the `href` and `locationsReady` fields in `locationPayload` and `EpubLocation`, the `displayError` handler with `onDisplayError`, the link check in `touchEndHandler`, the removal of the `#viewer` height lines in `loadBook`, and the edge-swipe band (`setEdgeSwipeInsets`, `startsInEdgeBand`, the `fromEdge` check in `detectSwipe`, and `EpubController.setEdgeSwipeInsets`).
+2. Re-apply all eight changes above: the `blockNetworkLoads` line, the policy file with its barrel export and the three `epub_web_view_io.dart` edits, the `href` and `locationsReady` fields in `locationPayload` and `EpubLocation`, the `displayError` handler with `onDisplayError`, the link check in `touchEndHandler`, the removal of the `#viewer` height lines in `loadBook`, and the edge-swipe band (`setEdgeSwipeInsets`, `startsInEdgeBand`, the `fromEdge` check in `detectSwipe`, and `EpubController.setEdgeSwipeInsets`), and the 'resized' handler in loadBook that shows the open's target again before the first location.
 3. Update the version in this file.
 4. Check the patch with:
 

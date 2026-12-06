@@ -17,7 +17,9 @@ class Bin {
 
   void need(int o, int n) {
     if (o < 0 || n < 0 || o + n > b.length) {
-      corrupt('$what: read of $n bytes at offset $o runs past its end (${b.length} bytes)');
+      corrupt(
+        '$what: read of $n bytes at offset $o runs past its end (${b.length} bytes)',
+      );
     }
   }
 
@@ -48,7 +50,8 @@ class Bin {
 
   /// A u32 when the header is long enough, else [fallback] (MOBI uses
   /// 0xFFFFFFFF for "absent"; short old headers simply lack the field).
-  int u32Or(int o, [int fallback = 0xFFFFFFFF]) => o >= 0 && o + 4 <= b.length ? u32(o) : fallback;
+  int u32Or(int o, [int fallback = 0xFFFFFFFF]) =>
+      o >= 0 && o + 4 <= b.length ? u32(o) : fallback;
 
   Uint8List view(int o, int n) {
     need(o, n);
@@ -61,7 +64,9 @@ class Bin {
   }
 
   /// [ascii] that returns '' instead of throwing when out of range.
-  String asciiOr(int o, int n) => o >= 0 && n >= 0 && o + n <= b.length ? String.fromCharCodes(b, o, o + n) : '';
+  String asciiOr(int o, int n) => o >= 0 && n >= 0 && o + n <= b.length
+      ? String.fromCharCodes(b, o, o + n)
+      : '';
 }
 
 bool hasPrefix(List<int> b, List<int> sig, [int at = 0]) {
@@ -73,7 +78,8 @@ bool hasPrefix(List<int> b, List<int> sig, [int at = 0]) {
 }
 
 int indexOfBytes(List<int> b, List<int> sig, {int from = 0, int? limit}) {
-  final end = (limit == null || limit > b.length ? b.length : limit) - sig.length;
+  final end =
+      (limit == null || limit > b.length ? b.length : limit) - sig.length;
   for (var i = from < 0 ? 0 : from; i <= end; i++) {
     if (b[i] == sig[0] && hasPrefix(b, sig, i)) return i;
   }

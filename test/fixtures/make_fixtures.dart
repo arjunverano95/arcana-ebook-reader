@@ -55,61 +55,193 @@ class Fixture {
   /// unsupportedFormat, instead of importing it.
   final String? refusedAs;
 
-  const Fixture(this.path, this.format, this.source, this.how, {this.refusedAs});
+  const Fixture(
+    this.path,
+    this.format,
+    this.source,
+    this.how, {
+    this.refusedAs,
+  });
 }
 
 const _pride = 'PG #1342, corpus `txt/pg1342.txt`';
 const _alice = 'PG #11, corpus';
-const _mobiHow = 'PG header, footer and name scrubbed in place at the same length; the changed text records recompressed';
+const _mobiHow =
+    'PG header, footer and name scrubbed in place at the same length; the changed text records recompressed';
 
 const fixtures = <Fixture>[
-  Fixture('epub/alice.epub', BookFormat.epub, '$_alice `epub/pg11-images-3.epub`',
-      'PG header element, licence document, Ebookmaker generator metas, CSS rules for the PG header and footer, '
-          'and the OPF source removed; identifier replaced by `$aliceUid`; re-zipped'),
-  Fixture('mobi7/alice.mobi', BookFormat.mobi7, '$_alice `mobi7/pg11-images.mobi`', _mobiHow),
-  Fixture('kf8/alice.azw3', BookFormat.kf8, '$_alice `kf8/pg11-images-kf8.mobi`', _mobiHow),
-  Fixture('txt/pride-utf8.txt', BookFormat.txt, _pride, 'text between the PG markers, first 1,149 lines, UTF-8, CRLF'),
-  Fixture('txt/pride-utf8-bom.txt', BookFormat.txt, _pride, 'text between the PG markers, first 1,149 lines, UTF-8 with a BOM, LF'),
-  Fixture('txt/pride-utf16le-bom.txt', BookFormat.txt, _pride, 'text between the PG markers, first 500 lines, UTF-16LE with a BOM, CRLF'),
-  Fixture('txt/pride-utf16be.txt', BookFormat.txt, _pride, 'text between the PG markers, first 300 lines, UTF-16BE without a BOM, LF'),
-  Fixture('palmdoc/pride-none.pdb', BookFormat.palmDoc, _pride, 'the text of `txt/pride-utf8.txt` in a PalmDOC PDB, uncompressed'),
-  Fixture('palmdoc/pride-lz77.pdb', BookFormat.palmDoc, _pride, 'the text of `txt/pride-utf8.txt` in a PalmDOC PDB, LZ77'),
-  Fixture('fb2/pride.fb2', BookFormat.fb2, _pride,
-      'FictionBook written by the generator: Chapters I-III of the text between the PG markers, generated PNGs, '
-          'publisher "Arcana Fixtures"'),
-  Fixture('fb2zip/pride.fb2.zip', BookFormat.fb2Zip, _pride, '`fb2/pride.fb2` in a ZIP'),
-  Fixture('fb2/pushkin-cp1251.fb2', BookFormat.fb2, 'PG #5316, corpus `txt/pg5316.txt`',
-      'FictionBook written by the generator from the text between the PG markers, windows-1251'),
-  Fixture('txt/pushkin-cp1251.txt', BookFormat.txt, 'PG #5316, corpus `derived/pg5316-cp1251.txt`',
-      'the whole text between the PG markers, windows-1251, CRLF'),
-  Fixture('txt/pushkin-koi8r.txt', BookFormat.txt, 'PG #5316, corpus `derived/pg5316-koi8r.txt`',
-      'the whole text between the PG markers, KOI8-R, CRLF'),
-  Fixture('txt/rashomon-sjis.txt', BookFormat.txt, 'PG #1982, corpus `derived/pg1982-sjis.txt`',
-      'the whole text between the PG markers, Shift_JIS, CRLF'),
-  Fixture('txt/rashomon-eucjp.txt', BookFormat.txt, 'PG #1982, corpus `derived/pg1982-eucjp.txt`',
-      'the whole text between the PG markers, EUC-JP, CRLF'),
-  Fixture('txt/dumas-cp1252.txt', BookFormat.txt, 'PG #21017, corpus `derived/pg21017-cp1252.txt`',
-      'text between the PG markers, cut to 48 KB at a line end, windows-1252, CRLF'),
-  Fixture('txt/xiyouji-gbk.txt', BookFormat.txt, 'PG #23962, corpus `derived/pg23962-gbk.txt`',
-      'text between the PG markers, cut to 48 KB at a line end, GBK, CRLF'),
-  Fixture('txt/xiyouji-big5.txt', BookFormat.txt, 'PG #23962, corpus `derived/pg23962-big5.txt`',
-      'text between the PG markers, cut to 48 KB at a line end, Big5, CRLF; refused on import (Big5 is not decoded)',
-      refusedAs: 'txt-big5'),
-  Fixture('pdf/classic.pdf', BookFormat.pdf, 'synthetic', 'classic xref; PDFDocEncoding title with octal and paren escapes'),
-  Fixture('pdf/utf16.pdf', BookFormat.pdf, 'synthetic', 'UTF-16BE hex strings for the title and author'),
-  Fixture('pdf/incremental.pdf', BookFormat.pdf, 'synthetic', '`pdf/classic.pdf` plus an incremental update with a newer Info'),
-  Fixture('pdf/encrypted.pdf', BookFormat.pdf, 'synthetic', 'an /Encrypt dictionary, so the Info title is ciphertext'),
-  Fixture('pdf/broken-xref.pdf', BookFormat.pdf, 'synthetic', 'startxref points into the header, so readers rebuild the table by scanning'),
-  Fixture('pdf/xrefstream.pdf', BookFormat.pdf, 'synthetic',
-      'PDF 1.5: Info inside a compressed object stream, found through a predicted cross-reference stream'),
-  Fixture('cbz/comic.cbz', BookFormat.cbz, 'synthetic', 'three solid-colour PNG pages, a `__MACOSX` entry and a ComicInfo.xml'),
-  Fixture('cbz/plain.cbz', BookFormat.cbz, 'synthetic', 'two solid-colour PNG pages, no ComicInfo.xml'),
+  Fixture(
+    'epub/alice.epub',
+    BookFormat.epub,
+    '$_alice `epub/pg11-images-3.epub`',
+    'PG header element, licence document, Ebookmaker generator metas, CSS rules for the PG header and footer, '
+        'and the OPF source removed; identifier replaced by `$aliceUid`; re-zipped',
+  ),
+  Fixture(
+    'mobi7/alice.mobi',
+    BookFormat.mobi7,
+    '$_alice `mobi7/pg11-images.mobi`',
+    _mobiHow,
+  ),
+  Fixture(
+    'kf8/alice.azw3',
+    BookFormat.kf8,
+    '$_alice `kf8/pg11-images-kf8.mobi`',
+    _mobiHow,
+  ),
+  Fixture(
+    'txt/pride-utf8.txt',
+    BookFormat.txt,
+    _pride,
+    'text between the PG markers, first 1,149 lines, UTF-8, CRLF',
+  ),
+  Fixture(
+    'txt/pride-utf8-bom.txt',
+    BookFormat.txt,
+    _pride,
+    'text between the PG markers, first 1,149 lines, UTF-8 with a BOM, LF',
+  ),
+  Fixture(
+    'txt/pride-utf16le-bom.txt',
+    BookFormat.txt,
+    _pride,
+    'text between the PG markers, first 500 lines, UTF-16LE with a BOM, CRLF',
+  ),
+  Fixture(
+    'txt/pride-utf16be.txt',
+    BookFormat.txt,
+    _pride,
+    'text between the PG markers, first 300 lines, UTF-16BE without a BOM, LF',
+  ),
+  Fixture(
+    'palmdoc/pride-none.pdb',
+    BookFormat.palmDoc,
+    _pride,
+    'the text of `txt/pride-utf8.txt` in a PalmDOC PDB, uncompressed',
+  ),
+  Fixture(
+    'palmdoc/pride-lz77.pdb',
+    BookFormat.palmDoc,
+    _pride,
+    'the text of `txt/pride-utf8.txt` in a PalmDOC PDB, LZ77',
+  ),
+  Fixture(
+    'fb2/pride.fb2',
+    BookFormat.fb2,
+    _pride,
+    'FictionBook written by the generator: Chapters I-III of the text between the PG markers, generated PNGs, '
+        'publisher "Arcana Fixtures"',
+  ),
+  Fixture(
+    'fb2zip/pride.fb2.zip',
+    BookFormat.fb2Zip,
+    _pride,
+    '`fb2/pride.fb2` in a ZIP',
+  ),
+  Fixture(
+    'fb2/pushkin-cp1251.fb2',
+    BookFormat.fb2,
+    'PG #5316, corpus `txt/pg5316.txt`',
+    'FictionBook written by the generator from the text between the PG markers, windows-1251',
+  ),
+  Fixture(
+    'txt/pushkin-cp1251.txt',
+    BookFormat.txt,
+    'PG #5316, corpus `derived/pg5316-cp1251.txt`',
+    'the whole text between the PG markers, windows-1251, CRLF',
+  ),
+  Fixture(
+    'txt/pushkin-koi8r.txt',
+    BookFormat.txt,
+    'PG #5316, corpus `derived/pg5316-koi8r.txt`',
+    'the whole text between the PG markers, KOI8-R, CRLF',
+  ),
+  Fixture(
+    'txt/rashomon-sjis.txt',
+    BookFormat.txt,
+    'PG #1982, corpus `derived/pg1982-sjis.txt`',
+    'the whole text between the PG markers, Shift_JIS, CRLF',
+  ),
+  Fixture(
+    'txt/rashomon-eucjp.txt',
+    BookFormat.txt,
+    'PG #1982, corpus `derived/pg1982-eucjp.txt`',
+    'the whole text between the PG markers, EUC-JP, CRLF',
+  ),
+  Fixture(
+    'txt/dumas-cp1252.txt',
+    BookFormat.txt,
+    'PG #21017, corpus `derived/pg21017-cp1252.txt`',
+    'text between the PG markers, cut to 48 KB at a line end, windows-1252, CRLF',
+  ),
+  Fixture(
+    'txt/xiyouji-gbk.txt',
+    BookFormat.txt,
+    'PG #23962, corpus `derived/pg23962-gbk.txt`',
+    'text between the PG markers, cut to 48 KB at a line end, GBK, CRLF',
+  ),
+  Fixture(
+    'txt/xiyouji-big5.txt',
+    BookFormat.txt,
+    'PG #23962, corpus `derived/pg23962-big5.txt`',
+    'text between the PG markers, cut to 48 KB at a line end, Big5, CRLF; refused on import (Big5 is not decoded)',
+    refusedAs: 'txt-big5',
+  ),
+  Fixture(
+    'pdf/classic.pdf',
+    BookFormat.pdf,
+    'synthetic',
+    'classic xref; PDFDocEncoding title with octal and paren escapes',
+  ),
+  Fixture(
+    'pdf/utf16.pdf',
+    BookFormat.pdf,
+    'synthetic',
+    'UTF-16BE hex strings for the title and author',
+  ),
+  Fixture(
+    'pdf/incremental.pdf',
+    BookFormat.pdf,
+    'synthetic',
+    '`pdf/classic.pdf` plus an incremental update with a newer Info',
+  ),
+  Fixture(
+    'pdf/encrypted.pdf',
+    BookFormat.pdf,
+    'synthetic',
+    'an /Encrypt dictionary, so the Info title is ciphertext',
+  ),
+  Fixture(
+    'pdf/broken-xref.pdf',
+    BookFormat.pdf,
+    'synthetic',
+    'startxref points into the header, so readers rebuild the table by scanning',
+  ),
+  Fixture(
+    'pdf/xrefstream.pdf',
+    BookFormat.pdf,
+    'synthetic',
+    'PDF 1.5: Info inside a compressed object stream, found through a predicted cross-reference stream',
+  ),
+  Fixture(
+    'cbz/comic.cbz',
+    BookFormat.cbz,
+    'synthetic',
+    'three solid-colour PNG pages, a `__MACOSX` entry and a ComicInfo.xml',
+  ),
+  Fixture(
+    'cbz/plain.cbz',
+    BookFormat.cbz,
+    'synthetic',
+    'two solid-colour PNG pages, no ComicInfo.xml',
+  ),
 ];
 
 void main(List<String> args) {
   corpus = args.isNotEmpty
       ? args.first
-      : Platform.environment['ARCANA_CORPUS'] ?? r'C:\Projects\MINE\arcana_test_corpus\katara';
+      : Platform.environment['ARCANA_CORPUS'] ??
+            r'C:\Projects\MINE\arcana_test_corpus\katara';
   if (!Directory(corpus).existsSync()) {
     stderr.writeln('corpus folder not found: $corpus');
     exit(2);
@@ -119,7 +251,10 @@ void main(List<String> args) {
   // --- Alice (PG #11): the PG sections removed from the EPUB, and scrubbed
   // in place from the MOBI 7 and the KF8
   log.addAll(putAliceEpub('epub/alice.epub', 'epub/pg11-images-3.epub'));
-  for (final (to, from) in const [('mobi7/alice.mobi', 'mobi7/pg11-images.mobi'), ('kf8/alice.azw3', 'kf8/pg11-images-kf8.mobi')]) {
+  for (final (to, from) in const [
+    ('mobi7/alice.mobi', 'mobi7/pg11-images.mobi'),
+    ('kf8/alice.azw3', 'kf8/pg11-images-kf8.mobi'),
+  ]) {
     final s = Scrub(to);
     put(to, scrubMobi(source(from), s));
     log.add(s.toString());
@@ -130,21 +265,52 @@ void main(List<String> args) {
   put('txt/rashomon-eucjp.txt', bookBytes('derived/pg1982-eucjp.txt'));
   put('txt/pushkin-cp1251.txt', bookBytes('derived/pg5316-cp1251.txt'));
   put('txt/pushkin-koi8r.txt', bookBytes('derived/pg5316-koi8r.txt'));
-  put('txt/dumas-cp1252.txt', sliceAtNewline(bookBytes('derived/pg21017-cp1252.txt'), 48 << 10));
-  put('txt/xiyouji-gbk.txt', sliceAtNewline(bookBytes('derived/pg23962-gbk.txt'), 48 << 10));
-  put('txt/xiyouji-big5.txt', sliceAtNewline(bookBytes('derived/pg23962-big5.txt'), 48 << 10));
+  put(
+    'txt/dumas-cp1252.txt',
+    sliceAtNewline(bookBytes('derived/pg21017-cp1252.txt'), 48 << 10),
+  );
+  put(
+    'txt/xiyouji-gbk.txt',
+    sliceAtNewline(bookBytes('derived/pg23962-gbk.txt'), 48 << 10),
+  );
+  put(
+    'txt/xiyouji-big5.txt',
+    sliceAtNewline(bookBytes('derived/pg23962-big5.txt'), 48 << 10),
+  );
 
-  final prideLines = bookLines(const LineSplitter().convert(utf8.decode(read('txt/pg1342.txt'))), (l) => l, 'txt/pg1342.txt');
+  final prideLines = bookLines(
+    const LineSplitter().convert(utf8.decode(read('txt/pg1342.txt'))),
+    (l) => l,
+    'txt/pg1342.txt',
+  );
   final pride = prideLines.take(prideLineCount).join('\r\n');
   put('txt/pride-utf8.txt', utf8.encode(pride));
-  put('txt/pride-utf8-bom.txt', [0xEF, 0xBB, 0xBF, ...utf8.encode(prideLines.take(prideLineCount).join('\n'))]);
-  put('txt/pride-utf16le-bom.txt', [0xFF, 0xFE, ...utf16(prideLines.take(500).join('\r\n'), little: true)]);
-  put('txt/pride-utf16be.txt', utf16(prideLines.take(300).join('\n'), little: false));
+  put('txt/pride-utf8-bom.txt', [
+    0xEF,
+    0xBB,
+    0xBF,
+    ...utf8.encode(prideLines.take(prideLineCount).join('\n')),
+  ]);
+  put('txt/pride-utf16le-bom.txt', [
+    0xFF,
+    0xFE,
+    ...utf16(prideLines.take(500).join('\r\n'), little: true),
+  ]);
+  put(
+    'txt/pride-utf16be.txt',
+    utf16(prideLines.take(300).join('\n'), little: false),
+  );
 
   // --- PalmDOC (PDB TEXtREAd), uncompressed and LZ77
   final prideBytes = utf8.encode(pride);
-  put('palmdoc/pride-none.pdb', palmDoc('Pride_and_Prejudice', prideBytes, compress: false));
-  put('palmdoc/pride-lz77.pdb', palmDoc('Pride_and_Prejudice', prideBytes, compress: true));
+  put(
+    'palmdoc/pride-none.pdb',
+    palmDoc('Pride_and_Prejudice', prideBytes, compress: false),
+  );
+  put(
+    'palmdoc/pride-lz77.pdb',
+    palmDoc('Pride_and_Prejudice', prideBytes, compress: true),
+  );
 
   // --- FB2 and FB2.ZIP
   final fb2 = prideFb2(prideLines);
@@ -156,7 +322,9 @@ void main(List<String> args) {
   writePdfs();
 
   // --- CBZ
-  final red = png(24, 32, 200, 40, 40), green = png(24, 32, 40, 160, 60), blue = png(24, 32, 40, 60, 200);
+  final red = png(24, 32, 200, 40, 40),
+      green = png(24, 32, 40, 160, 60),
+      blue = png(24, 32, 40, 60, 200);
   putZip('cbz/comic.cbz', {
     'Issue 1/p1.png': red,
     'Issue 1/p10.png': blue,
@@ -179,12 +347,16 @@ void main(List<String> args) {
     exit(1);
   }
   writeReadme();
-  stdout.writeln('${fixtures.length} fixtures written under $outRoot and verified; README.md written');
+  stdout.writeln(
+    '${fixtures.length} fixtures written under $outRoot and verified; README.md written',
+  );
 }
 
 // ------------------------------------------------------------------ files
 
-File source(String rel) => File('$corpus${Platform.pathSeparator}${rel.replaceAll('/', Platform.pathSeparator)}');
+File source(String rel) => File(
+  '$corpus${Platform.pathSeparator}${rel.replaceAll('/', Platform.pathSeparator)}',
+);
 
 Uint8List read(String rel) => source(rel).readAsBytesSync();
 
@@ -203,7 +375,13 @@ void putZip(String rel, Map<String, List<int>> files) {
   try {
     final w = ZipWriter(raf);
     for (final e in files.entries) {
-      w.add(e.key, e.value, compress: e.key != 'mimetype' && !RegExp(r'\.(png|jpe?g|gif)$').hasMatch(e.key));
+      w.add(
+        e.key,
+        e.value,
+        compress:
+            e.key != 'mimetype' &&
+            !RegExp(r'\.(png|jpe?g|gif)$').hasMatch(e.key),
+      );
     }
     w.finish();
   } finally {
@@ -247,7 +425,9 @@ final _nameRe = RegExp(_name, caseSensitive: false);
 bool _nameAt(List<int> b, int i, int stride, int zero) {
   for (var k = 0; k < _name.length; k++) {
     final p = i + k * stride;
-    if ((b[stride == 2 ? p + 1 - zero : p] | 0x20) != _name.codeUnitAt(k)) return false;
+    if ((b[stride == 2 ? p + 1 - zero : p] | 0x20) != _name.codeUnitAt(k)) {
+      return false;
+    }
     if (stride == 2 && b[p + zero] != 0) return false;
   }
   return true;
@@ -274,8 +454,10 @@ bool namesInAnyEncoding(List<int> b) {
 
 // ------------------------------------------------- text between markers
 
-RegExp _markerLine(String which) =>
-    RegExp('^\\s*\\*\\*\\*\\s*$which OF (THE|THIS) PROJECT GUTENBERG', caseSensitive: false);
+RegExp _markerLine(String which) => RegExp(
+  '^\\s*\\*\\*\\*\\s*$which OF (THE|THIS) PROJECT GUTENBERG',
+  caseSensitive: false,
+);
 
 /// The book's own lines: those strictly between the `*** START OF THE PROJECT
 /// GUTENBERG EBOOK … ***` and `*** END OF … ***` lines, less any line that
@@ -286,7 +468,9 @@ List<T> bookLines<T>(List<T> lines, String Function(T line) text, String what) {
     for (var i = from; i < lines.length; i++) {
       if (re.hasMatch(text(lines[i]))) return i;
     }
-    throw StateError('$what has no "*** $which OF THE PROJECT GUTENBERG EBOOK" line');
+    throw StateError(
+      '$what has no "*** $which OF THE PROJECT GUTENBERG EBOOK" line',
+    );
   }
 
   final start = find('START', 0), end = find('END', start + 1);
@@ -339,45 +523,90 @@ List<String> putAliceEpub(String rel, String from) {
   }
   Never fail(String why) => throw StateError('$rel: $why');
   final text = <String, String>{};
-  String textOf(String name) => text[name] ??= utf8.decode(files[name] ?? fail('no entry $name'));
+  String textOf(String name) =>
+      text[name] ??= utf8.decode(files[name] ?? fail('no entry $name'));
   String cut(String s, RegExp re, String what, {int? count}) {
     final found = re.allMatches(s).length;
-    if (count != null ? found != count : found == 0) fail('expected ${count ?? 'at least one'} $what, found $found');
+    if (count != null ? found != count : found == 0) {
+      fail('expected ${count ?? 'at least one'} $what, found $found');
+    }
     return s.replaceAll(re, '');
   }
 
-  final opfPath = RegExp(r'full-path="([^"]+)"').firstMatch(textOf('META-INF/container.xml'))?.group(1) ?? fail('no OPF');
-  final dir = opfPath.contains('/') ? opfPath.substring(0, opfPath.lastIndexOf('/') + 1) : '';
+  final opfPath =
+      RegExp(r'full-path="([^"]+)"')
+          .firstMatch(textOf('META-INF/container.xml'))
+          ?.group(1) ??
+      fail('no OPF');
+  final dir = opfPath.contains('/')
+      ? opfPath.substring(0, opfPath.lastIndexOf('/') + 1)
+      : '';
   var opf = textOf(opfPath);
   final items = [
     for (final m in RegExp(r'<item\b[^>]*/>').allMatches(opf))
       (
         href: RegExp(r'\bhref="([^"]+)"').firstMatch(m.group(0)!)!.group(1)!,
-        type: RegExp(r'\bmedia-type="([^"]+)"').firstMatch(m.group(0)!)!.group(1)!,
-        props: RegExp(r'\bproperties="([^"]+)"').firstMatch(m.group(0)!)?.group(1) ?? '',
+        type: RegExp(r'\bmedia-type="([^"]+)"')
+            .firstMatch(m.group(0)!)!
+            .group(1)!,
+        props:
+            RegExp(r'\bproperties="([^"]+)"')
+                .firstMatch(m.group(0)!)
+                ?.group(1) ??
+            '',
       ),
   ];
-  final docs = [for (final i in items) if (i.type == 'application/xhtml+xml') '$dir${i.href}'];
-  final ncxPath = dir + items.singleWhere((i) => i.type == 'application/x-dtbncx+xml').href;
-  final navPath = dir + items.singleWhere((i) => i.props.split(' ').contains('nav')).href;
+  final docs = [
+    for (final i in items)
+      if (i.type == 'application/xhtml+xml') '$dir${i.href}',
+  ];
+  final ncxPath =
+      dir + items.singleWhere((i) => i.type == 'application/x-dtbncx+xml').href;
+  final navPath =
+      dir + items.singleWhere((i) => i.props.split(' ').contains('nav')).href;
   if ([...docs, ncxPath].any((p) => p.substring(dir.length).contains('/'))) {
     fail('documents outside the OPF folder are not handled');
   }
 
   // The PG header element.
-  final header = RegExp(r'<header\b[^>]*\bid="pg-header"[^>]*>[\s\S]*?</header>');
-  final headerDocs = [for (final d in docs) if (header.hasMatch(textOf(d))) d];
-  if (headerDocs.length != 1) fail('expected one pg-header element, found ${headerDocs.length}');
-  final headerBytes = utf8.encode(header.firstMatch(textOf(headerDocs.single))!.group(0)!).length;
-  text[headerDocs.single] = cut(textOf(headerDocs.single), header, 'pg-header element', count: 1);
-  log.add('$rel: removed the pg-header element from ${headerDocs.single} ($headerBytes bytes)');
+  final header = RegExp(
+    r'<header\b[^>]*\bid="pg-header"[^>]*>[\s\S]*?</header>',
+  );
+  final headerDocs = [
+    for (final d in docs)
+      if (header.hasMatch(textOf(d))) d,
+  ];
+  if (headerDocs.length != 1) {
+    fail('expected one pg-header element, found ${headerDocs.length}');
+  }
+  final headerBytes = utf8
+      .encode(header.firstMatch(textOf(headerDocs.single))!.group(0)!)
+      .length;
+  text[headerDocs.single] = cut(
+    textOf(headerDocs.single),
+    header,
+    'pg-header element',
+    count: 1,
+  );
+  log.add(
+    '$rel: removed the pg-header element from ${headerDocs.single} ($headerBytes bytes)',
+  );
 
   // The licence document: the pg-footer element is its whole body.
-  final footer = RegExp(r'<footer\b[^>]*\bid="pg-footer"[^>]*>[\s\S]*?</footer>');
-  final footerDocs = [for (final d in docs) if (footer.hasMatch(textOf(d))) d];
-  if (footerDocs.length != 1) fail('expected one pg-footer element, found ${footerDocs.length}');
-  final licence = footerDocs.single, licenceHref = licence.substring(dir.length);
-  if (!RegExp(r'<body\b[^>]*>\s*</body>').hasMatch(textOf(licence).replaceAll(footer, ''))) {
+  final footer = RegExp(
+    r'<footer\b[^>]*\bid="pg-footer"[^>]*>[\s\S]*?</footer>',
+  );
+  final footerDocs = [
+    for (final d in docs)
+      if (footer.hasMatch(textOf(d))) d,
+  ];
+  if (footerDocs.length != 1) {
+    fail('expected one pg-footer element, found ${footerDocs.length}');
+  }
+  final licence = footerDocs.single,
+      licenceHref = licence.substring(dir.length);
+  if (!RegExp(r'<body\b[^>]*>\s*</body>')
+      .hasMatch(textOf(licence).replaceAll(footer, ''))) {
     fail('$licence holds more than the PG footer');
   }
   files.remove(licence);
@@ -385,45 +614,82 @@ List<String> putAliceEpub(String rel, String from) {
 
   // OPF: the identifier, the PG source, and the licence document's item.
   String? oldUid;
-  opf = opf.replaceAllMapped(RegExp(r'(<dc:identifier\b[^>]*>)([^<]*)(</dc:identifier>)'), (m) {
-    if (!_nameRe.hasMatch(m.group(2)!)) return m.group(0)!;
-    oldUid = m.group(2);
-    return '${m.group(1)}$aliceUid${m.group(3)}';
-  });
+  opf = opf.replaceAllMapped(
+    RegExp(r'(<dc:identifier\b[^>]*>)([^<]*)(</dc:identifier>)'),
+    (m) {
+      if (!_nameRe.hasMatch(m.group(2)!)) return m.group(0)!;
+      oldUid = m.group(2);
+      return '${m.group(1)}$aliceUid${m.group(3)}';
+    },
+  );
   final uid = oldUid ?? fail('no gutenberg.org identifier in the OPF');
-  final dcPg = RegExp(r'\n[ \t]*<dc:(source|publisher|contributor)\b[^>]*>[^<]*gutenberg[^<]*</dc:\1>', caseSensitive: false);
-  final dcRemoved = dcPg.allMatches(opf).map((m) => 'dc:${m.group(1)}').toList();
+  final dcPg = RegExp(
+    r'\n[ \t]*<dc:(source|publisher|contributor)\b[^>]*>[^<]*gutenberg[^<]*</dc:\1>',
+    caseSensitive: false,
+  );
+  final dcRemoved = dcPg
+      .allMatches(opf)
+      .map((m) => 'dc:${m.group(1)}')
+      .toList();
   opf = cut(opf, dcPg, 'PG dc: element');
-  final item = RegExp('(\\n[ \\t]*<!--[^>]*-->)?\\n[ \\t]*<item\\b[^>]*\\bhref="${RegExp.escape(licenceHref)}"[^>]*/>')
-          .firstMatch(opf) ??
+  final item =
+      RegExp(
+        '(\\n[ \\t]*<!--[^>]*-->)?\\n[ \\t]*<item\\b[^>]*\\bhref="${RegExp.escape(licenceHref)}"[^>]*/>',
+      ).firstMatch(opf) ??
       fail('no manifest item for $licenceHref');
-  final itemId = RegExp(r'\bid="([^"]+)"').firstMatch(item.group(0)!)!.group(1)!;
+  final itemId = RegExp(r'\bid="([^"]+)"')
+      .firstMatch(item.group(0)!)!
+      .group(1)!;
   opf = opf.replaceFirst(item.group(0)!, '');
-  opf = cut(opf, RegExp('\\n[ \\t]*<itemref\\b[^>]*\\bidref="${RegExp.escape(itemId)}"[^>]*/>'), 'spine itemref', count: 1);
+  opf = cut(
+    opf,
+    RegExp(
+      '\\n[ \\t]*<itemref\\b[^>]*\\bidref="${RegExp.escape(itemId)}"[^>]*/>',
+    ),
+    'spine itemref',
+    count: 1,
+  );
   text[opfPath] = opf;
-  log.add('$rel: identifier $uid -> $aliceUid; removed ${dcRemoved.join(', ')}');
+  log.add(
+    '$rel: identifier $uid -> $aliceUid; removed ${dcRemoved.join(', ')}',
+  );
 
   // NCX and nav: the uid, and the entries for the licence document.
   final ncxUid = 'content="$uid"';
   if (!textOf(ncxPath).contains(ncxUid)) fail('the NCX dtb:uid is not $uid');
   text[ncxPath] = textOf(ncxPath).replaceAll(ncxUid, 'content="$aliceUid"');
   text[navPath] = textOf(navPath).replaceAll(ncxUid, 'content="$aliceUid"');
-  final navPoint = RegExp('\\n[ \\t]*<navPoint\\b[^>]*>(?:(?!<navPoint\\b)[\\s\\S])*?'
-      '\\bsrc="${RegExp.escape(licenceHref)}(?:#[^"]*)?"[\\s\\S]*?</navPoint>');
+  final navPoint = RegExp(
+    '\\n[ \\t]*<navPoint\\b[^>]*>(?:(?!<navPoint\\b)[\\s\\S])*?'
+    '\\bsrc="${RegExp.escape(licenceHref)}(?:#[^"]*)?"[\\s\\S]*?</navPoint>',
+  );
   for (final m in navPoint.allMatches(textOf(ncxPath))) {
-    if ('<navPoint'.allMatches(m.group(0)!).length != 1) fail('a navPoint for $licenceHref has children');
+    if ('<navPoint'.allMatches(m.group(0)!).length != 1) {
+      fail('a navPoint for $licenceHref has children');
+    }
   }
   final navPoints = navPoint.allMatches(textOf(ncxPath)).length;
-  text[ncxPath] = cut(textOf(ncxPath), navPoint, 'NCX navPoint for $licenceHref');
-  final navLi = RegExp('\\n[ \\t]*<li>\\s*<a\\b[^>]*\\bhref="${RegExp.escape(licenceHref)}(?:#[^"]*)?"[^>]*>[^<]*</a>\\s*</li>');
+  text[ncxPath] = cut(
+    textOf(ncxPath),
+    navPoint,
+    'NCX navPoint for $licenceHref',
+  );
+  final navLi = RegExp(
+    '\\n[ \\t]*<li>\\s*<a\\b[^>]*\\bhref="${RegExp.escape(licenceHref)}(?:#[^"]*)?"[^>]*>[^<]*</a>\\s*</li>',
+  );
   final navLis = navLi.allMatches(textOf(navPath)).length;
   text[navPath] = cut(textOf(navPath), navLi, 'nav entry for $licenceHref');
-  log.add('$rel: dropped $licence (the PG footer was its whole body) with its manifest item, spine itemref, '
-      '$navPoints NCX navPoint and $navLis nav entry');
+  log.add(
+    '$rel: dropped $licence (the PG footer was its whole body) with its manifest item, spine itemref, '
+    '$navPoints NCX navPoint and $navLis nav entry',
+  );
 
   // Every "generator: Ebookmaker … by Project Gutenberg" meta, in the
   // documents (meta name="generator") and the NCX and nav (dtb:generator).
-  final generator = RegExp(r'\n?[ \t]*<meta\s+name="(?:dtb:)?generator"\s+content="[^"]*gutenberg[^"]*"\s*/>', caseSensitive: false);
+  final generator = RegExp(
+    r'\n?[ \t]*<meta\s+name="(?:dtb:)?generator"\s+content="[^"]*gutenberg[^"]*"\s*/>',
+    caseSensitive: false,
+  );
   var metas = 0;
   for (final name in {...docs.where(files.containsKey), ncxPath, navPath}) {
     metas += generator.allMatches(textOf(name)).length;
@@ -435,10 +701,23 @@ List<String> putAliceEpub(String rel, String from) {
   // CSS rules that style the removed PG header and footer.
   for (final name in files.keys.where((n) => n.endsWith('.css')).toList()) {
     final css = textOf(name);
-    if (!RegExp('#pg-header|#pg-footer|$_name', caseSensitive: false).hasMatch(css)) continue;
-    final (kept, dropped) = dropCssRules(css, (sel) => RegExp('#pg-header|#pg-footer|$_name', caseSensitive: false).hasMatch(sel));
+    if (!RegExp(
+      '#pg-header|#pg-footer|$_name',
+      caseSensitive: false,
+    ).hasMatch(css)) {
+      continue;
+    }
+    final (kept, dropped) = dropCssRules(
+      css,
+      (sel) => RegExp(
+        '#pg-header|#pg-footer|$_name',
+        caseSensitive: false,
+      ).hasMatch(sel),
+    );
     text[name] = kept;
-    log.add('$rel: removed $dropped CSS rules for the PG header and footer from $name');
+    log.add(
+      '$rel: removed $dropped CSS rules for the PG header and footer from $name',
+    );
   }
 
   for (final MapEntry(:key, :value) in text.entries) {
@@ -447,7 +726,9 @@ List<String> putAliceEpub(String rel, String from) {
   }
   for (final MapEntry(:key, :value) in files.entries) {
     if (namesInAnyEncoding(value)) fail('$key still names Gutenberg');
-    if (latin1.decode(value).contains(licenceHref)) fail('$key still refers to $licenceHref');
+    if (latin1.decode(value).contains(licenceHref)) {
+      fail('$key still refers to $licenceHref');
+    }
   }
   putZip(rel, files);
   return log;
@@ -463,7 +744,9 @@ List<String> putAliceEpub(String rel, String from) {
     if (open < 0) break;
     final close = css.indexOf('}', open);
     final nested = css.indexOf('{', open + 1);
-    if (close < 0 || (nested >= 0 && nested < close)) throw StateError('nested or unclosed CSS block at $open');
+    if (close < 0 || (nested >= 0 && nested < close)) {
+      throw StateError('nested or unclosed CSS block at $open');
+    }
     if (drop(css.substring(i, open))) {
       dropped++;
     } else {
@@ -473,7 +756,10 @@ List<String> putAliceEpub(String rel, String from) {
   }
   out.write(css.substring(i));
   final s = out.toString();
-  return (css.startsWith('\n') ? s : s.replaceFirst(RegExp(r'^\n+'), ''), dropped);
+  return (
+    css.startsWith('\n') ? s : s.replaceFirst(RegExp(r'^\n+'), ''),
+    dropped,
+  );
 }
 
 // ------------------------------------------- Alice MOBI 7 and KF8 scrub
@@ -482,13 +768,24 @@ List<String> putAliceEpub(String rel, String from) {
 /// counts are the bytes whose value changed.
 class Scrub {
   final String fixture;
-  int headerBytes = 0, footerBytes = 0, textNodes = 0, textNodeBytes = 0, attributes = 0, attributeBytes = 0;
-  int cssBytes = 0, labels = 0, labelBytes = 0, exthDropped = 0, recompressed = 0, textRecords = 0;
+  int headerBytes = 0,
+      footerBytes = 0,
+      textNodes = 0,
+      textNodeBytes = 0,
+      attributes = 0,
+      attributeBytes = 0;
+  int cssBytes = 0,
+      labels = 0,
+      labelBytes = 0,
+      exthDropped = 0,
+      recompressed = 0,
+      textRecords = 0;
 
   Scrub(this.fixture);
 
   @override
-  String toString() => '$fixture: PG header $headerBytes bytes blanked; PG footer $footerBytes bytes blanked; '
+  String toString() =>
+      '$fixture: PG header $headerBytes bytes blanked; PG footer $footerBytes bytes blanked; '
       '$textNodes other text nodes ($textNodeBytes bytes) blanked; $attributes attribute values ($attributeBytes bytes) replaced; '
       '$cssBytes CSS bytes replaced; $labels index labels ($labelBytes bytes) blanked; $exthDropped EXTH records dropped; '
       '$recompressed of $textRecords text records recompressed';
@@ -508,12 +805,21 @@ class PdbParts {
   factory PdbParts.parse(Uint8List f) {
     final d = ByteData.sublistView(f);
     final n = d.getUint16(76);
-    final offsets = [for (var i = 0; i < n; i++) d.getUint32(78 + i * 8), f.length];
+    final offsets = [
+      for (var i = 0; i < n; i++) d.getUint32(78 + i * 8),
+      f.length,
+    ];
     return PdbParts._(
       Uint8List.fromList(f.sublist(0, 78)),
-      [for (var i = 0; i < n; i++) Uint8List.fromList(f.sublist(82 + i * 8, 86 + i * 8))],
+      [
+        for (var i = 0; i < n; i++)
+          Uint8List.fromList(f.sublist(82 + i * 8, 86 + i * 8)),
+      ],
       Uint8List.fromList(f.sublist(78 + n * 8, offsets[0])),
-      [for (var i = 0; i < n; i++) Uint8List.fromList(f.sublist(offsets[i], offsets[i + 1]))],
+      [
+        for (var i = 0; i < n; i++)
+          Uint8List.fromList(f.sublist(offsets[i], offsets[i + 1])),
+      ],
     );
   }
 
@@ -548,11 +854,21 @@ Uint8List scrubMobi(File src, Scrub log) {
   try {
     final book = MobiFile.open(PdbFile.open(fs));
     final kf8 = book.kf8;
-    for (final h in [book.mobi, if (kf8 != null && !identical(kf8, book.mobi)) kf8]) {
+    for (final h in [
+      book.mobi,
+      if (kf8 != null && !identical(kf8, book.mobi)) kf8,
+    ]) {
       final isKf8 = identical(h, kf8);
       _scrubText(pdb, h, log, isKf8 ? Kf8Book(book) : null);
       // MOBI 7 headers end before the KF8 index fields, so only the NCX is read there.
-      _scrubLabels(pdb, h, isKf8 ? [h.ncxIndex, h.skelIndex, h.fragIndex, h.guideIndex] : [h.ncxIndex], log);
+      _scrubLabels(
+        pdb,
+        h,
+        isKf8
+            ? [h.ncxIndex, h.skelIndex, h.fragIndex, h.guideIndex]
+            : [h.ncxIndex],
+        log,
+      );
       pdb.records[h.recordBase] = _dropExth(pdb.records[h.recordBase], h, log);
     }
   } finally {
@@ -568,7 +884,9 @@ Uint8List scrubMobi(File src, Scrub log) {
 (int, int) _trailing(Uint8List rec, int flags) {
   var end = rec.length;
   for (var bit = 15; bit >= 1; bit--) {
-    if (flags & (1 << bit) != 0) end -= varLenFromEnd(Uint8List.sublistView(rec, 0, end));
+    if (flags & (1 << bit) != 0) {
+      end -= varLenFromEnd(Uint8List.sublistView(rec, 0, end));
+    }
   }
   if (flags & 1 == 0) return (end, 0);
   final size = (rec[end - 1] & 3) + 1;
@@ -576,8 +894,13 @@ Uint8List scrubMobi(File src, Scrub log) {
 }
 
 void _scrubText(PdbParts pdb, MobiHeader h, Scrub log, Kf8Book? kf8) {
-  if (h.compression != 1 && h.compression != 2) throw StateError('${log.fixture}: text compression ${h.compression}');
-  final bodies = <Uint8List>[], texts = <Uint8List>[], tails = <Uint8List>[], overlaps = <int>[];
+  if (h.compression != 1 && h.compression != 2) {
+    throw StateError('${log.fixture}: text compression ${h.compression}');
+  }
+  final bodies = <Uint8List>[],
+      texts = <Uint8List>[],
+      tails = <Uint8List>[],
+      overlaps = <int>[];
   for (var i = 1; i <= h.textRecordCount; i++) {
     final rec = pdb.records[h.recordBase + i];
     final (end, overlap) = _trailing(rec, h.trailingFlags);
@@ -601,7 +924,9 @@ void _scrubText(PdbParts pdb, MobiHeader h, Scrub log, Kf8Book? kf8) {
     at += texts[i].length;
     for (var k = 0; k < overlaps[i]; k++) {
       if (at + k >= text.length || tails[i][k] != text[at + k]) {
-        throw StateError('${log.fixture}: text record ${h.recordBase + i + 1} has a multibyte entry that is not the next record\'s start');
+        throw StateError(
+          '${log.fixture}: text record ${h.recordBase + i + 1} has a multibyte entry that is not the next record\'s start',
+        );
       }
     }
   }
@@ -609,27 +934,49 @@ void _scrubText(PdbParts pdb, MobiHeader h, Scrub log, Kf8Book? kf8) {
   if (kf8 == null) {
     // MOBI 7: one HTML stream. The PG footer runs to the guide's "toc"
     // reference (calibre's Table of Contents), or to the end of the text.
-    _scrubMarkup(text, 0, text.length, log, footerEnd: (start) => _guideToc(text, start) ?? text.length);
+    _scrubMarkup(
+      text,
+      0,
+      text.length,
+      log,
+      footerEnd: (start) => _guideToc(text, start) ?? text.length,
+    );
   } else {
     // KF8: flow 0 is the HTML, each part a skeleton followed by its
     // fragments. calibre splits a long PG footer into several parts and gives
     // each its own copy of the pg-footer element, so the footer runs to the
     // end of the last part that holds one. Flows 1+ are CSS (and SVG).
-    if (!sameBytes(kf8.raw, original)) throw StateError('${log.fixture}: the KF8 text read two ways differs');
+    if (!sameBytes(kf8.raw, original)) {
+      throw StateError('${log.fixture}: the KF8 text read two ways differs');
+    }
     final (from, to) = kf8.flows.first;
-    _scrubMarkup(text, from, to, log, footerEnd: (start) {
-      var last = start;
-      for (final m in _pgFooter.allMatches(latin1.decode(Uint8List.sublistView(text, from, to)))) {
-        if (from + m.start > last) last = from + m.start;
-      }
-      for (final s in kf8.sections) {
-        if (s.skelOffset <= last && last < s.skelOffset + s.length) return s.skelOffset + s.length;
-      }
-      return to;
-    });
+    _scrubMarkup(
+      text,
+      from,
+      to,
+      log,
+      footerEnd: (start) {
+        var last = start;
+        for (final m in _pgFooter.allMatches(
+          latin1.decode(Uint8List.sublistView(text, from, to)),
+        )) {
+          if (from + m.start > last) last = from + m.start;
+        }
+        for (final s in kf8.sections) {
+          if (s.skelOffset <= last && last < s.skelOffset + s.length) {
+            return s.skelOffset + s.length;
+          }
+        }
+        return to;
+      },
+    );
     for (final (s, e) in kf8.flows.skip(1)) {
       var i = s;
-      while (i < e && (text[i] == 0x20 || text[i] == 0x0A || text[i] == 0x0D || text[i] == 0x09)) {
+      while (i < e &&
+          (text[i] == 0x20 ||
+              text[i] == 0x0A ||
+              text[i] == 0x0D ||
+              text[i] == 0x09)) {
         i++;
       }
       if (i < e && text[i] == 0x3C) {
@@ -649,7 +996,9 @@ void _scrubText(PdbParts pdb, MobiHeader h, Scrub log, Kf8Book? kf8) {
     var body = bodies[i];
     if (changed && h.compression == 2) {
       body = palmDocCompress(t);
-      if (!sameBytes(palmDocDecompress(body), t)) throw StateError('${log.fixture}: PalmDOC round trip failed');
+      if (!sameBytes(palmDocDecompress(body), t)) {
+        throw StateError('${log.fixture}: PalmDOC round trip failed');
+      }
       log.recompressed++;
     } else if (changed) {
       body = t;
@@ -658,10 +1007,11 @@ void _scrubText(PdbParts pdb, MobiHeader h, Scrub log, Kf8Book? kf8) {
     for (var k = 0; k < overlaps[i]; k++) {
       tail[k] = text[at + k];
     }
-    pdb.records[h.recordBase + i + 1] = (BytesBuilder(copy: false)
-          ..add(body)
-          ..add(tail))
-        .takeBytes();
+    pdb.records[h.recordBase + i + 1] =
+        (BytesBuilder(copy: false)
+              ..add(body)
+              ..add(tail))
+            .takeBytes();
   }
   log.textRecords += texts.length;
 }
@@ -669,11 +1019,24 @@ void _scrubText(PdbParts pdb, MobiHeader h, Scrub log, Kf8Book? kf8) {
 /// The filepos of a MOBI 7 guide `<reference type="toc">` past [after].
 int? _guideToc(Uint8List text, int after) {
   final view = latin1.decode(text);
-  for (final m in RegExp(r'<reference\b[^>]*>', caseSensitive: false).allMatches(view)) {
+  for (final m in RegExp(
+    r'<reference\b[^>]*>',
+    caseSensitive: false,
+  ).allMatches(view)) {
     final tag = m.group(0)!;
-    if (!RegExp(r'''\btype\s*=\s*["']?toc\b''', caseSensitive: false).hasMatch(tag)) continue;
-    final pos = RegExp(r'''\bfilepos\s*=\s*["']?0*(\d+)''', caseSensitive: false).firstMatch(tag);
-    if (pos != null && int.parse(pos.group(1)!) > after) return int.parse(pos.group(1)!);
+    if (!RegExp(
+      r'''\btype\s*=\s*["']?toc\b''',
+      caseSensitive: false,
+    ).hasMatch(tag)) {
+      continue;
+    }
+    final pos = RegExp(
+      r'''\bfilepos\s*=\s*["']?0*(\d+)''',
+      caseSensitive: false,
+    ).firstMatch(tag);
+    if (pos != null && int.parse(pos.group(1)!) > after) {
+      return int.parse(pos.group(1)!);
+    }
   }
   return null;
 }
@@ -701,9 +1064,18 @@ List<(int, int, bool)> markupTokens(Uint8List b, int from, int to) {
 }
 
 int _tagEnd(Uint8List b, int i, int to) {
-  for (final (open, close) in const [('<!--', '-->'), ('<![CDATA[', ']]>'), ('<?', '?>')]) {
+  for (final (open, close) in const [
+    ('<!--', '-->'),
+    ('<![CDATA[', ']]>'),
+    ('<?', '?>'),
+  ]) {
     if (hasPrefix(b, ascii.encode(open), i)) {
-      final e = indexOfBytes(b, ascii.encode(close), from: i + open.length, limit: to);
+      final e = indexOfBytes(
+        b,
+        ascii.encode(close),
+        from: i + open.length,
+        limit: to,
+      );
       return e < 0 ? to : e + close.length;
     }
   }
@@ -720,7 +1092,9 @@ int _tagEnd(Uint8List b, int i, int to) {
       continue;
     }
     if (c == 0x3E) return j + 1;
-    if (c != 0x20 && c != 0x09 && c != 0x0A && c != 0x0D) afterEquals = c == 0x3D;
+    if (c != 0x20 && c != 0x09 && c != 0x0A && c != 0x0D) {
+      afterEquals = c == 0x3D;
+    }
   }
   return to;
 }
@@ -761,21 +1135,40 @@ int _fill(Uint8List b, int s, int e) {
 /// space; their tags stay, so the markup stays well-formed. Everywhere, a
 /// text node that names Gutenberg is blanked and a tag is passed through
 /// [_scrubTag].
-void _scrubMarkup(Uint8List b, int from, int to, Scrub log, {int Function(int footerStart)? footerEnd}) {
+void _scrubMarkup(
+  Uint8List b,
+  int from,
+  int to,
+  Scrub log, {
+  int Function(int footerStart)? footerEnd,
+}) {
   final tokens = markupTokens(b, from, to);
   final regions = <(int, int)>[];
   if (footerEnd != null) {
     final view = latin1.decode(Uint8List.sublistView(b, from, to));
     (int, int, bool) textAt(String which) {
-      final m = RegExp('\\*\\*\\*\\s*$which OF (THE|THIS) PROJECT GUTENBERG', caseSensitive: false).firstMatch(view) ??
-          (throw StateError('${log.fixture}: no "*** $which OF THE PROJECT GUTENBERG" marker'));
+      final m =
+          RegExp(
+            '\\*\\*\\*\\s*$which OF (THE|THIS) PROJECT GUTENBERG',
+            caseSensitive: false,
+          ).firstMatch(view) ??
+          (throw StateError(
+            '${log.fixture}: no "*** $which OF THE PROJECT GUTENBERG" marker',
+          ));
       final p = from + m.start;
-      return tokens.firstWhere((t) => !t.$3 && t.$1 <= p && p < t.$2,
-          orElse: () => throw StateError('${log.fixture}: the $which marker is not in a text node'));
+      return tokens.firstWhere(
+        (t) => !t.$3 && t.$1 <= p && p < t.$2,
+        orElse: () => throw StateError(
+          '${log.fixture}: the $which marker is not in a text node',
+        ),
+      );
     }
 
     int? element(String tag, String id) {
-      final m = RegExp('<$tag\\b[^>]*\\bid\\s*=\\s*["\']$id["\']', caseSensitive: false).firstMatch(view);
+      final m = RegExp(
+        '<$tag\\b[^>]*\\bid\\s*=\\s*["\']$id["\']',
+        caseSensitive: false,
+      ).firstMatch(view);
       return m == null ? null : from + m.start;
     }
 
@@ -783,9 +1176,16 @@ void _scrubMarkup(Uint8List b, int from, int to, Scrub log, {int Function(int fo
     final header = element('header', 'pg-header');
     final headerStart = header != null && header < start.$1
         ? header
-        : tokens.firstWhere((t) => !t.$3 && t.$1 < start.$1 && names(b, t.$1, t.$2), orElse: () => start).$1;
+        : tokens
+              .firstWhere(
+                (t) => !t.$3 && t.$1 < start.$1 && names(b, t.$1, t.$2),
+                orElse: () => start,
+              )
+              .$1;
     final footer = element('footer', 'pg-footer');
-    final footerStart = footer != null && footer > start.$2 && footer <= end.$1 ? footer : end.$1;
+    final footerStart = footer != null && footer > start.$2 && footer <= end.$1
+        ? footer
+        : end.$1;
     regions
       ..add((headerStart, start.$2))
       ..add((footerStart, footerEnd(footerStart)));
@@ -813,8 +1213,13 @@ void _scrubMarkup(Uint8List b, int from, int to, Scrub log, {int Function(int fo
   }
 }
 
-final _pgFooter = RegExp(r'''<footer\b[^>]*\bid\s*=\s*["']pg-footer["']''', caseSensitive: false);
-final _attr = RegExp(r'''([A-Za-z_:][-\w:.]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))''');
+final _pgFooter = RegExp(
+  r'''<footer\b[^>]*\bid\s*=\s*["']pg-footer["']''',
+  caseSensitive: false,
+);
+final _attr = RegExp(
+  r'''([A-Za-z_:][-\w:.]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))''',
+);
 final _scheme = RegExp(r'^[a-zA-Z][a-zA-Z0-9+.-]*:');
 
 /// Every attribute value in the tag [s, e) that names Gutenberg, rewritten at
@@ -829,14 +1234,20 @@ void _scrubTag(Uint8List b, int s, int e, Scrub log) {
   for (final m in _attr.allMatches(tag)) {
     final value = m.group(2) ?? m.group(3) ?? m.group(4)!;
     if (!_nameRe.hasMatch(value)) continue;
-    final vEnd = s + m.end - (m.group(4) == null ? 1 : 0), vStart = vEnd - value.length;
+    final vEnd = s + m.end - (m.group(4) == null ? 1 : 0),
+        vStart = vEnd - value.length;
     final attr = m.group(1)!.toLowerCase().split(':').last;
     final int n;
-    if (const {'id', 'class', 'name', 'for', 'headers', 'aid'}.contains(attr) || (attr == 'href' && !_scheme.hasMatch(value))) {
+    if (const {'id', 'class', 'name', 'for', 'headers', 'aid'}.contains(attr) ||
+        (attr == 'href' && !_scheme.hasMatch(value))) {
       n = _fill(b, vStart, vEnd);
     } else if (attr == 'href') {
       const neutral = 'https://example.invalid/';
-      if (value.length < neutral.length) throw StateError('${log.fixture}: href "$value" is too short to neutralise');
+      if (value.length < neutral.length) {
+        throw StateError(
+          '${log.fixture}: href "$value" is too short to neutralise',
+        );
+      }
       final url = ascii.encode(neutral.padRight(value.length, 'x'));
       var changed = 0;
       for (var k = 0; k < url.length; k++) {
@@ -852,7 +1263,11 @@ void _scrubTag(Uint8List b, int s, int e, Scrub log) {
     log.attributes++;
     log.attributeBytes += n;
   }
-  if (names(b, s, e)) throw StateError('${log.fixture}: a tag still names Gutenberg: ${latin1.decode(b.sublist(s, e))}');
+  if (names(b, s, e)) {
+    throw StateError(
+      '${log.fixture}: a tag still names Gutenberg: ${latin1.decode(b.sublist(s, e))}',
+    );
+  }
 }
 
 /// Blanks, at the same length, every CNCX string (TOC labels and the like)
@@ -908,7 +1323,11 @@ Uint8List _dropExth(Uint8List rec, MobiHeader h, Scrub log) {
   }
   if (keptCount == count) return rec;
   final nameOffset = d.getUint32(84);
-  if (nameOffset < p) throw StateError('${log.fixture}: the full name is not after the EXTH block');
+  if (nameOffset < p) {
+    throw StateError(
+      '${log.fixture}: the full name is not after the EXTH block',
+    );
+  }
   final body = kept.takeBytes();
   final exthLength = 12 + body.length;
   final out = BytesBuilder(copy: false)
@@ -935,7 +1354,8 @@ Uint8List png(int w, int h, int r, int g, int b) {
       raw.add([r, g, b]);
     }
   }
-  final out = BytesBuilder()..add([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
+  final out = BytesBuilder()
+    ..add([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
   void chunk(String type, List<int> data) {
     final td = [...ascii.encode(type), ...data];
     out
@@ -950,12 +1370,22 @@ Uint8List png(int w, int h, int r, int g, int b) {
   return out.takeBytes();
 }
 
-List<int> be32(int v) => [(v >> 24) & 0xFF, (v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF];
+List<int> be32(int v) => [
+  (v >> 24) & 0xFF,
+  (v >> 16) & 0xFF,
+  (v >> 8) & 0xFF,
+  v & 0xFF,
+];
 List<int> be16(int v) => [(v >> 8) & 0xFF, v & 0xFF];
 
 // -------------------------------------------------------------- PalmDOC
 
-Uint8List pdb(String name, String type, String creator, List<List<int>> records) {
+Uint8List pdb(
+  String name,
+  String type,
+  String creator,
+  List<List<int>> records,
+) {
   final h = Uint8List(78);
   final nb = ascii.encode(name);
   h.setRange(0, nb.length > 31 ? 31 : nb.length, nb);
@@ -984,11 +1414,19 @@ Uint8List pdb(String name, String type, String creator, List<List<int>> records)
 Uint8List palmDoc(String name, List<int> text, {required bool compress}) {
   final records = <List<int>>[];
   for (var i = 0; i < text.length; i += 4096) {
-    final chunk = Uint8List.fromList(text.sublist(i, i + 4096 > text.length ? text.length : i + 4096));
+    final chunk = Uint8List.fromList(
+      text.sublist(i, i + 4096 > text.length ? text.length : i + 4096),
+    );
     records.add(compress ? palmDocCompress(chunk) : chunk);
   }
   final r0 = [
-    ...be16(compress ? 2 : 1), 0, 0, ...be32(text.length), ...be16(records.length), ...be16(4096), ...be32(0), //
+    ...be16(compress ? 2 : 1),
+    0,
+    0,
+    ...be32(text.length),
+    ...be16(records.length),
+    ...be16(4096),
+    ...be32(0), //
   ];
   return pdb(name, 'TEXt', 'REAd', [r0, ...records]);
 }
@@ -1054,7 +1492,8 @@ Uint8List palmDocCompress(Uint8List t) {
 
 // ------------------------------------------------------------------- FB2
 
-String x(String s) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+String x(String s) =>
+    s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 
 /// Paragraphs of lines [from, to) (0-based), joined, illustrations dropped.
 List<String> paragraphs(List<String> lines, int from, int to) {
@@ -1097,11 +1536,18 @@ String prideFb2(List<String> lines) {
 
   // Chapter I starts after its illustration's caption; Chapter III runs to the
   // CHAPTER IV. heading.
-  final c1 = find('Chapter I.]') + 1, c2 = find('CHAPTER II.'), c3 = find('CHAPTER III.'), c4 = find('CHAPTER IV.');
-  final ch1 = paragraphs(lines, c1, c2), ch2 = paragraphs(lines, c2 + 1, c3), ch3 = paragraphs(lines, c3 + 1, c4);
+  final c1 = find('Chapter I.]') + 1,
+      c2 = find('CHAPTER II.'),
+      c3 = find('CHAPTER III.'),
+      c4 = find('CHAPTER IV.');
+  final ch1 = paragraphs(lines, c1, c2),
+      ch2 = paragraphs(lines, c2 + 1, c3),
+      ch3 = paragraphs(lines, c3 + 1, c4);
   String ps(List<String> p) => p.map((s) => '<p>${x(s)}</p>').join('\n');
-  final cover = base64Encode(png(60, 90, 120, 30, 50)), pic = base64Encode(png(16, 16, 10, 120, 10));
-  String wrap(String b64) => RegExp('.{1,76}').allMatches(b64).map((m) => m.group(0)).join('\n');
+  final cover = base64Encode(png(60, 90, 120, 30, 50)),
+      pic = base64Encode(png(16, 16, 10, 120, 10));
+  String wrap(String b64) =>
+      RegExp('.{1,76}').allMatches(b64).map((m) => m.group(0)).join('\n');
   return '''<?xml version="1.0" encoding="UTF-8"?>
 <FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0" xmlns:l="http://www.w3.org/1999/xlink">
 <description>
@@ -1155,10 +1601,20 @@ ${wrap(cover)}
 }
 
 Uint8List pushkinFb2() {
-  final lines = bookLines(const LineSplitter().convert(utf8.decode(read('txt/pg5316.txt'))), (l) => l, 'txt/pg5316.txt');
+  final lines = bookLines(
+    const LineSplitter().convert(utf8.decode(read('txt/pg5316.txt'))),
+    (l) => l,
+    'txt/pg5316.txt',
+  );
   final stanzas = paragraphs(lines, 0, lines.length);
-  final body = stanzas.map((s) => '<stanza>${s.split(RegExp(r'(?<=[,.;:!?—])\s+')).map((v) => '<v>${x(v)}</v>').join()}</stanza>').join('\n');
-  final doc = '''<?xml version="1.0" encoding="windows-1251"?>
+  final body = stanzas
+      .map(
+        (s) =>
+            '<stanza>${s.split(RegExp(r'(?<=[,.;:!?—])\s+')).map((v) => '<v>${x(v)}</v>').join()}</stanza>',
+      )
+      .join('\n');
+  final doc =
+      '''<?xml version="1.0" encoding="windows-1251"?>
 <FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0" xmlns:l="http://www.w3.org/1999/xlink">
 <description><title-info><genre>poetry</genre>
 <author><first-name>Александр</first-name><middle-name>Сергеевич</middle-name><last-name>Пушкин</last-name></author>
@@ -1196,14 +1652,23 @@ class PdfOut {
   }
 
   /// A classic xref section covering [nums], then trailer and %%EOF.
-  int xref(String trailer, int size, {Iterable<int>? nums, int startxref = -1}) {
+  int xref(
+    String trailer,
+    int size, {
+    Iterable<int>? nums,
+    int startxref = -1,
+  }) {
     final at = b.length;
     raw('xref\n');
     if (nums == null) {
       raw('0 $size\n0000000000 65535 f \n');
       for (var i = 1; i < size; i++) {
         final o = offsets[i];
-        raw(o == null ? '0000000000 00000 f \n' : '${o.toString().padLeft(10, '0')} 00000 n \n');
+        raw(
+          o == null
+              ? '0000000000 00000 f \n'
+              : '${o.toString().padLeft(10, '0')} 00000 n \n',
+        );
       }
     } else {
       raw('0 1\n0000000000 65535 f \n');
@@ -1211,7 +1676,9 @@ class PdfOut {
         raw('$n 1\n${offsets[n]!.toString().padLeft(10, '0')} 00000 n \n');
       }
     }
-    raw('trailer\n<< /Size $size $trailer >>\nstartxref\n${startxref < 0 ? at : startxref}\n%%EOF\n');
+    raw(
+      'trailer\n<< /Size $size $trailer >>\nstartxref\n${startxref < 0 ? at : startxref}\n%%EOF\n',
+    );
     return at;
   }
 
@@ -1222,27 +1689,40 @@ const _content = '0 0 1 rg 20 20 160 160 re f';
 
 void _pages(PdfOut p, {int count = 3}) {
   p.obj(1, '<< /Type /Catalog /Pages 2 0 R >>');
-  p.obj(2, '<< /Type /Pages /Kids [${[for (var i = 0; i < count; i++) '${3 + i} 0 R'].join(' ')}] /Count $count >>');
+  p.obj(
+    2,
+    '<< /Type /Pages /Kids [${[for (var i = 0; i < count; i++) '${3 + i} 0 R'].join(' ')}] /Count $count >>',
+  );
   for (var i = 0; i < count; i++) {
-    p.obj(3 + i, '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Contents ${3 + count} 0 R >>');
+    p.obj(
+      3 + i,
+      '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Contents ${3 + count} 0 R >>',
+    );
   }
   p.stream(3 + count, '', latin1.encode(_content));
 }
 
-String hexUtf16(String s) => '<FEFF${utf16(s, little: false).map((c) => c.toRadixString(16).padLeft(2, '0').toUpperCase()).join()}>';
+String hexUtf16(String s) =>
+    '<FEFF${utf16(s, little: false).map((c) => c.toRadixString(16).padLeft(2, '0').toUpperCase()).join()}>';
 
 void writePdfs() {
   // classic xref, PDFDocEncoding title with octal and paren escapes
   final classic = PdfOut('1.4');
   _pages(classic);
-  classic.obj(7, r'<< /Title (Caf\351 Society \204 \(an excerpt\)) /Author (Jane Austen) /Producer (arcana fixtures) >>');
+  classic.obj(
+    7,
+    r'<< /Title (Caf\351 Society \204 \(an excerpt\)) /Author (Jane Austen) /Producer (arcana fixtures) >>',
+  );
   final classicXref = classic.xref('/Root 1 0 R /Info 7 0 R', 8);
   put('pdf/classic.pdf', classic.bytes);
 
   // UTF-16BE hex strings
   final u = PdfOut('1.4');
   _pages(u, count: 1);
-  u.obj(5, '<< /Title ${hexUtf16('Война и мир')} /Author ${hexUtf16('Лев Толстой')} >>');
+  u.obj(
+    5,
+    '<< /Title ${hexUtf16('Война и мир')} /Author ${hexUtf16('Лев Толстой')} >>',
+  );
   u.xref('/Root 1 0 R /Info 5 0 R', 6);
   put('pdf/utf16.pdf', u.bytes);
 
@@ -1259,8 +1739,14 @@ void writePdfs() {
   final enc = PdfOut('1.4');
   _pages(enc);
   enc.obj(7, '<< /Title <8A3F11C0D2> >>');
-  enc.obj(8, '<< /Filter /Standard /V 1 /R 2 /O <${'AB' * 32}> /U <${'CD' * 32}> /P -4 >>');
-  enc.xref('/Root 1 0 R /Info 7 0 R /Encrypt 8 0 R /ID [<${'01' * 16}> <${'01' * 16}>]', 9);
+  enc.obj(
+    8,
+    '<< /Filter /Standard /V 1 /R 2 /O <${'AB' * 32}> /U <${'CD' * 32}> /P -4 >>',
+  );
+  enc.xref(
+    '/Root 1 0 R /Info 7 0 R /Encrypt 8 0 R /ID [<${'01' * 16}> <${'01' * 16}>]',
+    9,
+  );
   put('pdf/encrypted.pdf', enc.bytes);
 
   // startxref points into the header: readers rebuild the table by scanning
@@ -1275,15 +1761,21 @@ void writePdfs() {
   final s = PdfOut('1.5');
   _pages(s, count: 2);
   // objects 1-4 written; the object stream is 6 and holds 7 (Info) and 8
-  const o7 = '<< /Title (Moby Dick; or, The Whale) /Author (Herman Melville) >>';
+  const o7 =
+      '<< /Title (Moby Dick; or, The Whale) /Author (Herman Melville) >>';
   const o8 = '<< /Kind (spare) >>';
   final head = '7 0 8 ${o7.length + 1} ';
   final objData = latin1.encode('$head$o7 $o8');
-  s.stream(6, '/Type /ObjStm /N 2 /First ${head.length} /Filter /FlateDecode', ZLibEncoder().convert(objData));
+  s.stream(
+    6,
+    '/Type /ObjStm /N 2 /First ${head.length} /Filter /FlateDecode',
+    ZLibEncoder().convert(objData),
+  );
   final at = s.b.length;
   final rows = <List<int>>[
     [0, 0, 0, 255], // 0: free
-    for (var n = 1; n <= 6; n++) s.offsets[n] == null ? [0, 0, 0, 0] : [1, ...be16(s.offsets[n]!), 0],
+    for (var n = 1; n <= 6; n++)
+      s.offsets[n] == null ? [0, 0, 0, 0] : [1, ...be16(s.offsets[n]!), 0],
     [2, 0, 6, 0], // 7: in object stream 6 at index 0
     [2, 0, 6, 1], // 8: index 1
     [1, ...be16(at), 0], // 9: this xref stream
@@ -1297,8 +1789,11 @@ void writePdfs() {
     }
     prev = r;
   }
-  s.stream(9, '/Type /XRef /Size 10 /W [1 2 1] /Root 1 0 R /Info 7 0 R /Filter /FlateDecode /DecodeParms << /Columns 4 /Predictor 12 >>',
-      ZLibEncoder().convert(pred.takeBytes()));
+  s.stream(
+    9,
+    '/Type /XRef /Size 10 /W [1 2 1] /Root 1 0 R /Info 7 0 R /Filter /FlateDecode /DecodeParms << /Columns 4 /Predictor 12 >>',
+    ZLibEncoder().convert(pred.takeBytes()),
+  );
   s.raw('startxref\n$at\n%%EOF\n');
   put('pdf/xrefstream.pdf', s.bytes);
 }
@@ -1337,39 +1832,58 @@ const comicInfo = '''<?xml version="1.0" encoding="utf-8"?>
 /// on every run, never into the repository.
 List<String> verify() {
   final problems = <String>[];
-  final outDir = Directory('${Directory.systemTemp.path}${Platform.pathSeparator}arcana_make_fixtures')
-    ..createSync(recursive: true);
+  final outDir = Directory(
+    '${Directory.systemTemp.path}${Platform.pathSeparator}arcana_make_fixtures',
+  )..createSync(recursive: true);
   stdout.writeln('Verification (converted books in ${outDir.path}):');
   for (final f in fixtures) {
     final file = File('$outRoot/${f.path}');
     final bytes = file.readAsBytesSync();
-    if (bytes.length >= maxFixtureBytes) problems.add('${f.path}: ${bytes.length} bytes, not under $maxFixtureBytes');
+    if (bytes.length >= maxFixtureBytes) {
+      problems.add(
+        '${f.path}: ${bytes.length} bytes, not under $maxFixtureBytes',
+      );
+    }
     for (final where in gutenbergIn(file, bytes)) {
       problems.add('${f.path}: names Gutenberg in $where');
     }
     String result;
     try {
       final r = prepareImportSync(file, outDir: outDir);
-      result = '${r.format.name}${r.converted ? ', converted' : ''}, ${r.warnings.length} warnings';
+      result =
+          '${r.format.name}${r.converted ? ', converted' : ''}, ${r.warnings.length} warnings';
       if (f.refusedAs != null) {
-        problems.add('${f.path}: imported as ${r.format.name}; it must be refused (${f.refusedAs})');
+        problems.add(
+          '${f.path}: imported as ${r.format.name}; it must be refused (${f.refusedAs})',
+        );
       } else if (r.format != f.format) {
-        problems.add('${f.path}: detected as ${r.format.name}, not ${f.format.name}');
+        problems.add(
+          '${f.path}: detected as ${r.format.name}, not ${f.format.name}',
+        );
       }
       if (f.path.contains('/alice.')) {
         final m = r.metadata;
-        if (m.title != "Alice's Adventures in Wonderland") problems.add('${f.path}: title "${m.title}"');
-        if (m.authors.join('; ') != 'Lewis Carroll') problems.add('${f.path}: authors ${m.authors}');
+        if (m.title != "Alice's Adventures in Wonderland") {
+          problems.add('${f.path}: title "${m.title}"');
+        }
+        if (m.authors.join('; ') != 'Lewis Carroll') {
+          problems.add('${f.path}: authors ${m.authors}');
+        }
         if (m.cover == null) problems.add('${f.path}: no cover');
         final epub = File(r.readablePath);
         for (final where in gutenbergIn(epub, epub.readAsBytesSync())) {
-          problems.add('${f.path}: the EPUB it opens as names Gutenberg in $where');
+          problems.add(
+            '${f.path}: the EPUB it opens as names Gutenberg in $where',
+          );
         }
-        result += ', title "${m.title}", authors ${m.authors}, cover ${m.coverMediaType}';
+        result +=
+            ', title "${m.title}", authors ${m.authors}, cover ${m.coverMediaType}';
       }
     } on ImportException catch (e) {
       result = 'refused: ${e.kind.name} (${e.detected})';
-      if (f.refusedAs == null || e.kind != ImportErrorKind.unsupportedFormat || e.detected != f.refusedAs) {
+      if (f.refusedAs == null ||
+          e.kind != ImportErrorKind.unsupportedFormat ||
+          e.detected != f.refusedAs) {
         problems.add('${f.path}: $e');
       }
     }
@@ -1388,7 +1902,10 @@ List<String> gutenbergIn(File file, Uint8List bytes) {
     if (const {'.epub', '.zip', '.cbz'}.contains(ext)) {
       final zip = ZipReader.open(fs);
       for (final e in zip.entries) {
-        if (!e.isDirectory && namesInAnyEncoding(zip.read(e, maxBytes: 64 << 20))) out.add('ZIP entry ${e.name}');
+        if (!e.isDirectory &&
+            namesInAnyEncoding(zip.read(e, maxBytes: 64 << 20))) {
+          out.add('ZIP entry ${e.name}');
+        }
       }
     } else if (const {'.pdb', '.mobi', '.azw3'}.contains(ext)) {
       final pdb = PdbFile.open(fs);
@@ -1396,13 +1913,17 @@ List<String> gutenbergIn(File file, Uint8List bytes) {
         final r0 = ByteData.sublistView(pdb.record(0));
         final compressed = r0.getUint16(0) == 2;
         for (var i = 1; i <= r0.getUint16(8); i++) {
-          final text = compressed ? palmDocDecompress(pdb.record(i)) : pdb.record(i);
+          final text = compressed
+              ? palmDocDecompress(pdb.record(i))
+              : pdb.record(i);
           if (namesInAnyEncoding(text)) out.add('text record $i');
         }
       } else {
         final book = MobiFile.open(pdb);
         for (final h in {book.mobi, ?book.kf8}) {
-          if (namesInAnyEncoding(book.rawText(h))) out.add('the text of the header at record ${h.recordBase}');
+          if (namesInAnyEncoding(book.rawText(h))) {
+            out.add('the text of the header at record ${h.recordBase}');
+          }
         }
       }
     }

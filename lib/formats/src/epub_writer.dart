@@ -37,11 +37,14 @@ class EpubWriter {
     // OCF 3.3 §4.3: `mimetype` first, stored, no extra field.
     _zip.add('mimetype', utf8Bytes('application/epub+zip'), compress: false);
     _zip.add(
-        'META-INF/container.xml',
-        utf8Bytes('<?xml version="1.0" encoding="UTF-8"?>\n'
-            '<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">\n'
-            '<rootfiles><rootfile full-path="$opfDir/content.opf" media-type="application/oebps-package+xml"/></rootfiles>\n'
-            '</container>\n'));
+      'META-INF/container.xml',
+      utf8Bytes(
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">\n'
+        '<rootfiles><rootfile full-path="$opfDir/content.opf" media-type="application/oebps-package+xml"/></rootfiles>\n'
+        '</container>\n',
+      ),
+    );
   }
 
   static EpubWriter create(String path) {
@@ -49,40 +52,70 @@ class EpubWriter {
       final f = File('$path.part').openSync(mode: FileMode.write);
       return EpubWriter._(path, f);
     } on FileSystemException catch (e) {
-      throw ImportException(ImportErrorKind.io, 'cannot write $path: ${e.message}');
+      throw ImportException(
+        ImportErrorKind.io,
+        'cannot write $path: ${e.message}',
+      );
     }
   }
 
   bool has(String href) => _hrefs.contains(href);
 
-  String _add(String href, List<int> bytes, String mediaType, {bool compress = true, String? properties}) {
+  String _add(
+    String href,
+    List<int> bytes,
+    String mediaType, {
+    bool compress = true,
+    String? properties,
+  }) {
     if (!_hrefs.add(href)) throw StateError('duplicate EPUB item $href');
     final id = 'i${_items.length.toString().padLeft(4, '0')}';
     _items.add(_Item(id, href, mediaType, properties));
     try {
       _zip.add('$opfDir/$href', bytes, compress: compress);
     } on FileSystemException catch (e) {
-      throw ImportException(ImportErrorKind.io, 'cannot write $path: ${e.message}');
+      throw ImportException(
+        ImportErrorKind.io,
+        'cannot write $path: ${e.message}',
+      );
     }
     return id;
   }
 
   /// A content document; [inSpine] puts it in reading order.
-  void addDocument(String href, String xhtml, {bool inSpine = true, String? properties}) {
-    final id = _add(href, utf8Bytes(xhtml), 'application/xhtml+xml', properties: properties);
+  void addDocument(
+    String href,
+    String xhtml, {
+    bool inSpine = true,
+    String? properties,
+  }) {
+    final id = _add(
+      href,
+      utf8Bytes(xhtml),
+      'application/xhtml+xml',
+      properties: properties,
+    );
     if (inSpine) _spine.add(id);
   }
 
-  void addStylesheet(String href, String css) => _add(href, utf8Bytes(css), 'text/css');
+  void addStylesheet(String href, String css) =>
+      _add(href, utf8Bytes(css), 'text/css');
 
-  void addSvg(String href, String svg) => _add(href, utf8Bytes(svg), 'image/svg+xml');
+  void addSvg(String href, String svg) =>
+      _add(href, utf8Bytes(svg), 'image/svg+xml');
 
   /// An image. Its media type is sniffed; an unknown image type is refused
   /// (returns false) so the manifest never lies about a file.
   bool addImage(String href, Uint8List bytes, {bool cover = false}) {
     final t = sniffImage(bytes);
     if (t == null) return false;
-    _add(href, bytes, t.mime, compress: false, properties: cover ? 'cover-image' : null);
+    _add(
+      href,
+      bytes,
+      t.mime,
+      compress: false,
+      properties: cover ? 'cover-image' : null,
+    );
     return true;
   }
 
@@ -97,7 +130,11 @@ class EpubWriter {
 
   /// Writes nav.xhtml and content.opf, closes, and renames into place.
   /// [identifier] should be stable for the source (its SHA-256).
-  String finish({required BookMetadata meta, required String identifier, List<NavPoint> toc = const []}) {
+  String finish({
+    required BookMetadata meta,
+    required String identifier,
+    List<NavPoint> toc = const [],
+  }) {
     if (_done) throw StateError('EpubWriter already finished');
     if (_spine.isEmpty) corrupt('the book has no readable content');
     final lang = cleanLanguage(meta.language) ?? 'und';
@@ -105,32 +142,58 @@ class EpubWriter {
         ? toc
         : [
             for (final id in _spine)
-              NavPoint(_spine.length == 1 ? meta.title : 'Part ${_spine.indexOf(id) + 1}', _items.firstWhere((i) => i.id == id).href),
+              NavPoint(
+                _spine.length == 1
+                    ? meta.title
+                    : 'Part ${_spine.indexOf(id) + 1}',
+                _items.firstWhere((i) => i.id == id).href,
+              ),
           ];
-    final nav = xhtmlPage('Contents', '<nav epub:type="toc" id="toc">\n<h1>Contents</h1>\n${navList(points)}\n</nav>', lang: lang);
-    _add('nav.xhtml', utf8Bytes(nav), 'application/xhtml+xml', properties: 'nav');
+    final nav = xhtmlPage(
+      'Contents',
+      '<nav epub:type="toc" id="toc">\n<h1>Contents</h1>\n${navList(points)}\n</nav>',
+      lang: lang,
+    );
+    _add(
+      'nav.xhtml',
+      utf8Bytes(nav),
+      'application/xhtml+xml',
+      properties: 'nav',
+    );
 
     final m = StringBuffer()
       ..write('<?xml version="1.0" encoding="UTF-8"?>\n')
-      ..write('<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="uid" xml:lang="$lang">\n')
+      ..write(
+        '<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="uid" xml:lang="$lang">\n',
+      )
       ..write('<metadata xmlns:dc="http://purl.org/dc/elements/1.1/">\n')
-      ..write('<dc:identifier id="uid">${uuidFromHash(identifier)}</dc:identifier>\n')
+      ..write(
+        '<dc:identifier id="uid">${uuidFromHash(identifier)}</dc:identifier>\n',
+      )
       ..write('<dc:title>${esc(meta.title)}</dc:title>\n');
     for (final a in meta.authors) {
       m.write('<dc:creator>${esc(a)}</dc:creator>\n');
     }
     m.write('<dc:language>$lang</dc:language>\n');
-    if (meta.publisher != null && meta.publisher!.isNotEmpty) m.write('<dc:publisher>${esc(meta.publisher!)}</dc:publisher>\n');
+    if (meta.publisher != null && meta.publisher!.isNotEmpty) {
+      m.write('<dc:publisher>${esc(meta.publisher!)}</dc:publisher>\n');
+    }
     if (meta.description != null && meta.description!.isNotEmpty) {
       m.write('<dc:description>${esc(meta.description!)}</dc:description>\n');
     }
     m.write('<meta property="dcterms:modified">2000-01-01T00:00:00Z</meta>\n');
-    final cover = _items.where((i) => i.properties == 'cover-image').firstOrNull;
-    if (cover != null) m.write('<meta name="cover" content="${cover.id}"/>\n'); // EPUB 2 readers
+    final cover = _items
+        .where((i) => i.properties == 'cover-image')
+        .firstOrNull;
+    if (cover != null) {
+      m.write('<meta name="cover" content="${cover.id}"/>\n'); // EPUB 2 readers
+    }
     m.write('</metadata>\n<manifest>\n');
     for (final i in _items) {
-      m.write('<item id="${i.id}" href="${esc(_hrefEncode(i.href))}" media-type="${i.mediaType}"'
-          '${i.properties == null ? '' : ' properties="${i.properties}"'}/>\n');
+      m.write(
+        '<item id="${i.id}" href="${esc(_hrefEncode(i.href))}" media-type="${i.mediaType}"'
+        '${i.properties == null ? '' : ' properties="${i.properties}"'}/>\n',
+      );
     }
     m.write('</manifest>\n<spine>\n');
     for (final id in _spine) {
@@ -146,7 +209,10 @@ class EpubWriter {
       // gives the same bytes, so nothing is lost).
       File('$path.part').renameSync(path);
     } on FileSystemException catch (e) {
-      throw ImportException(ImportErrorKind.io, 'cannot write $path: ${e.message}');
+      throw ImportException(
+        ImportErrorKind.io,
+        'cannot write $path: ${e.message}',
+      );
     }
     return path;
   }
@@ -169,7 +235,8 @@ class EpubWriter {
 }
 
 /// Hrefs are written as-is except characters a URL cannot hold bare.
-String _hrefEncode(String href) => href.replaceAll('%', '%25').replaceAll(' ', '%20');
+String _hrefEncode(String href) =>
+    href.replaceAll('%', '%25').replaceAll(' ', '%20');
 
 /// `urn:uuid:` built from the first 128 bits of a SHA-256 hex string, with
 /// the version (8, "custom") and variant bits set, so it is a valid UUID and
@@ -208,7 +275,9 @@ String navList(List<NavPoint> toc) {
       }
     }
     final label = e.label.replaceAll(RegExp(r'\s+'), ' ').trim();
-    b.write('\n<li><a href="${esc(_hrefEncode(e.href))}">${esc(label.isEmpty ? '•' : label)}</a>');
+    b.write(
+      '\n<li><a href="${esc(_hrefEncode(e.href))}">${esc(label.isEmpty ? '•' : label)}</a>',
+    );
     first = false;
   }
   if (!first) {

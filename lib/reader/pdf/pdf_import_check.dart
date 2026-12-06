@@ -2,12 +2,18 @@ import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
-import 'package:arcana_ebook_reader/formats/formats.dart' show ImportErrorKind, ImportException;
-import 'package:pdfrx/pdfrx.dart' show PdfDocument, PdfImageExt, PdfPasswordException, pdfrxFlutterInitialize;
+import 'package:arcana_ebook_reader/formats/formats.dart'
+    show ImportErrorKind, ImportException;
+import 'package:pdfrx/pdfrx.dart'
+    show PdfDocument, PdfImageExt, PdfPasswordException, pdfrxFlutterInitialize;
 
 /// What the import check learned about a PDF that opened.
 class PdfImportCheck {
-  const PdfImportCheck({required this.pageCount, this.cover, this.coverMediaType});
+  const PdfImportCheck({
+    required this.pageCount,
+    this.cover,
+    this.coverMediaType,
+  });
 
   final int pageCount;
 
@@ -53,13 +59,21 @@ Future<PdfImportCheck> checkPdfImport(File file, {PdfProbeOpener? open}) async {
   } on ImportException {
     rethrow;
   } catch (e) {
-    throw ImportException(ImportErrorKind.corrupt, 'This PDF could not be opened: $e', detected: 'pdf');
+    throw ImportException(
+      ImportErrorKind.corrupt,
+      'This PDF could not be opened: $e',
+      detected: 'pdf',
+    );
   }
 
   try {
     final pageCount = probe.pageCount;
     if (pageCount < 1) {
-      throw const ImportException(ImportErrorKind.corrupt, 'This PDF has no pages.', detected: 'pdf');
+      throw const ImportException(
+        ImportErrorKind.corrupt,
+        'This PDF has no pages.',
+        detected: 'pdf',
+      );
     }
 
     Uint8List? cover;
@@ -71,7 +85,11 @@ Future<PdfImportCheck> checkPdfImport(File file, {PdfProbeOpener? open}) async {
     if (cover == null || cover.isEmpty) {
       return PdfImportCheck(pageCount: pageCount);
     }
-    return PdfImportCheck(pageCount: pageCount, cover: cover, coverMediaType: 'image/png');
+    return PdfImportCheck(
+      pageCount: pageCount,
+      cover: cover,
+      coverMediaType: 'image/png',
+    );
   } finally {
     await probe.dispose();
   }
@@ -79,7 +97,11 @@ Future<PdfImportCheck> checkPdfImport(File file, {PdfProbeOpener? open}) async {
 
 Future<PdfProbe> _openWithPdfrx(File file) async {
   await pdfrxFlutterInitialize();
-  final doc = await PdfDocument.openFile(file.path, passwordProvider: () => null, firstAttemptByEmptyPassword: true);
+  final doc = await PdfDocument.openFile(
+    file.path,
+    passwordProvider: () => null,
+    firstAttemptByEmptyPassword: true,
+  );
   return _PdfrxProbe(doc);
 }
 
@@ -95,7 +117,9 @@ class _PdfrxProbe implements PdfProbe {
   Future<Uint8List?> renderFirstPagePng({required int width}) async {
     final page = _doc.pages.first;
     final w = width < 1 ? 1 : width;
-    final h = page.width > 0 ? (w * page.height / page.width).round().clamp(1, 1 << 14) : w;
+    final h = page.width > 0
+        ? (w * page.height / page.width).round().clamp(1, 1 << 14)
+        : w;
     final pdfImage = await page.render(
       width: w,
       height: h,
@@ -108,7 +132,10 @@ class _PdfrxProbe implements PdfProbe {
       final image = await pdfImage.createImage();
       try {
         final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-        return bytes?.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes);
+        return bytes?.buffer.asUint8List(
+          bytes.offsetInBytes,
+          bytes.lengthInBytes,
+        );
       } finally {
         image.dispose();
       }

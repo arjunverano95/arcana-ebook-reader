@@ -73,7 +73,9 @@ class ZipWriter {
 
     _offset += header.length + body.length;
     _count++;
-    if (_offset > 0xFFFFFFFF - 0x10000 || _count > 0xFFFE) tooLarge('output EPUB would need ZIP64');
+    if (_offset > 0xFFFFFFFF - 0x10000 || _count > 0xFFFE) {
+      tooLarge('output EPUB would need ZIP64');
+    }
   }
 
   /// Writes the central directory and the end record.

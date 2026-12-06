@@ -14,11 +14,12 @@ const maxWholeDecodeBytes = 64 << 20;
 
 /// A heading: "Chapter 12", "BOOK IV.", "Letter 3", "Глава 5", "第十二章".
 final _heading = RegExp(
-    r'^\s*((chapter|book|part|letter|volume|stave|canto)\s+([0-9]+|[ivxlcdm]+|one|two|three|four|five|six|seven|eight|nine|ten|the\s+\w+)\b.*'
-    r'|(prologue|epilogue|preface|introduction|conclusion)\.?'
-    r'|глава\s+\S+.*|часть\s+\S+.*'
-    r'|第[0-9０-９一二三四五六七八九十百千〇零]+[章回节節卷部話话].*)$',
-    caseSensitive: false);
+  r'^\s*((chapter|book|part|letter|volume|stave|canto)\s+([0-9]+|[ivxlcdm]+|one|two|three|four|five|six|seven|eight|nine|ten|the\s+\w+)\b.*'
+  r'|(prologue|epilogue|preface|introduction|conclusion)\.?'
+  r'|глава\s+\S+.*|часть\s+\S+.*'
+  r'|第[0-9０-９一二三四五六七八九十百千〇零]+[章回节節卷部話话].*)$',
+  caseSensitive: false,
+);
 
 final _gutenberg = RegExp(r'^(Title|Author|Language):\s*(.+)$');
 
@@ -47,20 +48,25 @@ _Mode _chooseMode(String sample) {
     }
   }
   if (blank / lines.length >= 0.02) return _Mode.block;
-  return indented >= nonBlank * 0.1 && indented <= nonBlank * 0.9 ? _Mode.indent : _Mode.line;
+  return indented >= nonBlank * 0.1 && indented <= nonBlank * 0.9
+      ? _Mode.indent
+      : _Mode.line;
 }
 
 /// Scripts written without spaces between words, so a wrapped line joins
 /// with no space: CJK ideographs, kana, fullwidth forms. Hangul uses spaces.
 bool _cjk(int c) =>
-    (c >= 0x2E80 && c <= 0x9FFF) || (c >= 0xF900 && c <= 0xFAFF) || (c >= 0xFF00 && c <= 0xFFEF) || (c >= 0xD800 && c <= 0xDFFF);
+    (c >= 0x2E80 && c <= 0x9FFF) ||
+    (c >= 0xF900 && c <= 0xFAFF) ||
+    (c >= 0xFF00 && c <= 0xFFEF) ||
+    (c >= 0xD800 && c <= 0xDFFF);
 
 String? _languageForCodec(TextCodec c) => switch (c.name) {
-      'shift_jis' || 'euc-jp' => 'ja',
-      'gbk' => 'zh',
-      'euc-kr' => 'ko',
-      _ => null,
-    };
+  'shift_jis' || 'euc-jp' => 'ja',
+  'gbk' => 'zh',
+  'euc-kr' => 'ko',
+  _ => null,
+};
 
 /// Plain text → EPUB 3 into [w], streaming: [chunks] are decoded as they
 /// arrive and each part (about 40,000 characters, or a new chapter) is
@@ -82,22 +88,36 @@ String? _languageForCodec(TextCodec c) => switch (c.name) {
     codec = encoding;
   } else {
     final guess = detectEncoding(sample);
-    if (guess.confidence < 0.6) warnings.add('text encoding guessed as ${guess.codec.name}: ${guess.why}');
+    if (guess.confidence < 0.6) {
+      warnings.add(
+        'text encoding guessed as ${guess.codec.name}: ${guess.why}',
+      );
+    }
     codec = guess.codec;
   }
-  final b = _TextBuilder(w, _chooseMode(codec.decodeAll(sample)), _languageForCodec(codec));
+  final b = _TextBuilder(
+    w,
+    _chooseMode(codec.decodeAll(sample)),
+    _languageForCodec(codec),
+  );
   final dec = codec.decoder();
   var total = 0;
   for (final c in chunks) {
     total += c.length;
     if (total > maxTextBytes) tooLarge('text is over ${maxTextBytes >> 20} MB');
-    if (!codec.streams && total > maxWholeDecodeBytes) tooLarge('${codec.name} text is over ${maxWholeDecodeBytes >> 20} MB');
+    if (!codec.streams && total > maxWholeDecodeBytes) {
+      tooLarge('${codec.name} text is over ${maxWholeDecodeBytes >> 20} MB');
+    }
     b.add(dec.add(c));
   }
   b.add(dec.close());
   b.finish();
   final meta = BookMetadata(
-    title: b.gTitle ?? (title != null && title.trim().isNotEmpty ? title.trim() : fallbackTitle),
+    title:
+        b.gTitle ??
+        (title != null && title.trim().isNotEmpty
+            ? title.trim()
+            : fallbackTitle),
     authors: b.gAuthor != null ? [b.gAuthor!] : authors,
     language: b.language,
   );
@@ -134,7 +154,11 @@ class _TextBuilder {
     for (; i < s.length; i++) {
       final c = s.codeUnitAt(i);
       if (c == 0x0A || c == 0x0D || c == 0x0C || c == 0x2028 || c == 0x2029) {
-        _line(_carry.isEmpty ? s.substring(start, i) : _carry + s.substring(start, i));
+        _line(
+          _carry.isEmpty
+              ? s.substring(start, i)
+              : _carry + s.substring(start, i),
+        );
         _carry = '';
         if (c == 0x0D) {
           if (i + 1 < s.length) {
@@ -191,7 +215,9 @@ class _TextBuilder {
       }
       _flushHeading();
     }
-    if (t.length <= 80 && _heading.hasMatch(t) && (mode != _Mode.block || _prevBlank)) {
+    if (t.length <= 80 &&
+        _heading.hasMatch(t) &&
+        (mode != _Mode.block || _prevBlank)) {
       _flushPara();
       _headingLines.add(t);
       if (mode != _Mode.block) _flushHeading();
@@ -200,7 +226,9 @@ class _TextBuilder {
     }
     switch (mode) {
       case _Mode.block:
-        if (_para.isNotEmpty && !(_cjk(_lastChar) && _cjk(t.codeUnitAt(0)))) _para.write(' ');
+        if (_para.isNotEmpty && !(_cjk(_lastChar) && _cjk(t.codeUnitAt(0)))) {
+          _para.write(' ');
+        }
         _para.write(t);
         _lastChar = t.codeUnitAt(t.length - 1);
       case _Mode.line:
@@ -229,7 +257,9 @@ class _TextBuilder {
     if (_partHasText) _flushPart();
     final label = _headingLines.join(' ');
     final id = 'h${_headingNo++}';
-    _part.write('<h2 id="$id">${_headingLines.map((l) => esc(l, attr: false)).join('<br/>')}</h2>\n');
+    _part.write(
+      '<h2 id="$id">${_headingLines.map((l) => esc(l, attr: false)).join('<br/>')}</h2>\n',
+    );
     _partTitle ??= label;
     toc.add(NavPoint(label, '$_file#$id'));
     _headingLines.clear();
@@ -237,7 +267,14 @@ class _TextBuilder {
 
   void _flushPart() {
     if (_part.isEmpty) return;
-    w.addDocument(_file, xhtmlPage(_partTitle ?? gTitle ?? 'Part ${_partNo + 1}', _part.toString(), lang: language ?? 'und'));
+    w.addDocument(
+      _file,
+      xhtmlPage(
+        _partTitle ?? gTitle ?? 'Part ${_partNo + 1}',
+        _part.toString(),
+        lang: language ?? 'und',
+      ),
+    );
     _partNo++;
     _part.clear();
     _partTitle = null;
@@ -252,6 +289,11 @@ class _TextBuilder {
     _flushHeading();
     _flushPara();
     _flushPart();
-    if (_partNo == 0) throw const ImportException(ImportErrorKind.empty, 'the text holds nothing but whitespace');
+    if (_partNo == 0) {
+      throw const ImportException(
+        ImportErrorKind.empty,
+        'the text holds nothing but whitespace',
+      );
+    }
   }
 }

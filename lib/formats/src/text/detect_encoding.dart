@@ -57,12 +57,24 @@ int _firstSafe(Uint8List b) {
 /// the answer is windows-1252, the Latin-1 fallback.
 EncodingGuess detectEncoding(Uint8List sample) {
   final b = sample;
-  if (b.length >= 3 && b[0] == 0xEF && b[1] == 0xBB && b[2] == 0xBF) return EncodingGuess(utf8Codec, 1, 'UTF-8 BOM');
-  if (b.length >= 2 && b[0] == 0xFF && b[1] == 0xFE) return EncodingGuess(utf16le, 1, 'UTF-16LE BOM');
-  if (b.length >= 2 && b[0] == 0xFE && b[1] == 0xFF) return EncodingGuess(utf16be, 1, 'UTF-16BE BOM');
+  if (b.length >= 3 && b[0] == 0xEF && b[1] == 0xBB && b[2] == 0xBF) {
+    return EncodingGuess(utf8Codec, 1, 'UTF-8 BOM');
+  }
+  if (b.length >= 2 && b[0] == 0xFF && b[1] == 0xFE) {
+    return EncodingGuess(utf16le, 1, 'UTF-16LE BOM');
+  }
+  if (b.length >= 2 && b[0] == 0xFE && b[1] == 0xFF) {
+    return EncodingGuess(utf16be, 1, 'UTF-16BE BOM');
+  }
 
   final utf16 = utf16ByNulPattern(b);
-  if (utf16 != null) return EncodingGuess(utf16, 0.9, 'UTF-16 without BOM (NUL in every other byte)');
+  if (utf16 != null) {
+    return EncodingGuess(
+      utf16,
+      0.9,
+      'UTF-16 without BOM (NUL in every other byte)',
+    );
+  }
 
   var high = 0;
   for (final c in b) {
@@ -85,15 +97,24 @@ EncodingGuess detectEncoding(Uint8List sample) {
   final best = scored.first, second = scored[1];
   if (best.$2 <= 0.05) {
     if (looksLikeBig5(b)) {
-      throw const ImportException(ImportErrorKind.unsupportedFormat,
-          'the text looks Big5-encoded (Traditional Chinese), which cannot be decoded yet; save it as UTF-8 and import it again',
-          detected: 'txt-big5');
+      throw const ImportException(
+        ImportErrorKind.unsupportedFormat,
+        'the text looks Big5-encoded (Traditional Chinese), which cannot be decoded yet; save it as UTF-8 and import it again',
+        detected: 'txt-big5',
+      );
     }
-    return EncodingGuess(windows1252, 0.3, 'no candidate scored (best ${best.$1.name} ${best.$2.toStringAsFixed(2)}); Latin-1 fallback');
+    return EncodingGuess(
+      windows1252,
+      0.3,
+      'no candidate scored (best ${best.$1.name} ${best.$2.toStringAsFixed(2)}); Latin-1 fallback',
+    );
   }
   final margin = (best.$2 - second.$2).clamp(0, 1).toDouble();
-  return EncodingGuess(best.$1, (0.5 + margin).clamp(0, 1).toDouble(),
-      '${best.$3}; runner-up ${second.$1.name} ${second.$2.toStringAsFixed(2)}');
+  return EncodingGuess(
+    best.$1,
+    (0.5 + margin).clamp(0, 1).toDouble(),
+    '${best.$3}; runner-up ${second.$1.name} ${second.$2.toStringAsFixed(2)}',
+  );
 }
 
 /// Mostly high bytes, nearly all in well-formed Big5 pairs (lead 0x81-0xFE,
@@ -133,7 +154,16 @@ TextCodec? utf16ByNulPattern(Uint8List b) {
   return null;
 }
 
-final List<TextCodec> _candidates = [windows1252, windows1250, windows1251, koi8r, shiftJis, eucJp, gbk, eucKr];
+final List<TextCodec> _candidates = [
+  windows1252,
+  windows1250,
+  windows1251,
+  koi8r,
+  shiftJis,
+  eucJp,
+  gbk,
+  eucKr,
+];
 
 const _commonHan =
     '的一是不了人我在有他這这中大來来上國国個个到說说們们為为子和你地出道也時时年得就那要下以生會会自著着去之過过家學学'
@@ -170,13 +200,16 @@ final _latinWord = RegExp(r'[A-Za-zÀ-ɏ]+');
       if (_cyrTop.contains(r)) cyrTop++;
     } else if (r >= 0xC0 && r <= 0x24F && r != 0xD7 && r != 0xF7) {
       latinExt++;
-    } else if ((r >= 0x3000 && r <= 0x303F) || (r >= 0xFF00 && r <= 0xFFEF) || (r >= 0x2000 && r <= 0x206F)) {
+    } else if ((r >= 0x3000 && r <= 0x303F) ||
+        (r >= 0xFF00 && r <= 0xFFEF) ||
+        (r >= 0x2000 && r <= 0x206F)) {
       symbols++; // CJK, fullwidth and general punctuation: neutral-positive
     } else {
       other++;
     }
   }
-  final total = fffd + c1 + hira + kata + han + hangul + cyr + latinExt + symbols + other;
+  final total =
+      fffd + c1 + hira + kata + han + hangul + cyr + latinExt + symbols + other;
   if (total == 0) return (0, 'nothing decoded');
   final errRate = (fffd + c1) / total;
   final cjk = hira + kata + han + hangul;
@@ -189,13 +222,19 @@ final _latinWord = RegExp(r'[A-Za-zÀ-ɏ]+');
     final textLike = jp > 0.25 ? 1.0 : (common * 3).clamp(0, 1).toDouble();
     final korean = hangul / (cjk == 0 ? 1 : cjk);
     plaus = (korean > 0.5 ? 1.0 : textLike) * ((cjk + symbols) / total);
-    why = 'CJK ${(cjk / total * 100).round()}%, kana ${(jp * 100).round()}%, common-Han ${(common * 100).round()}%';
+    why =
+        'CJK ${(cjk / total * 100).round()}%, kana ${(jp * 100).round()}%, common-Han ${(common * 100).round()}%';
   } else if (cyr >= latinExt) {
     final lower = cyrLower / cyr, top = cyrTop / cyr;
     // Russian prose is ~90% lower case and ~50% its ten commonest letters;
     // far below either is other bytes read as Cyrillic.
-    plaus = lower < 0.7 || top < 0.3 ? 0 : (lower > 0.75 ? 1.0 : lower) * (top / 0.55).clamp(0, 1) * (cyr / total);
-    why = 'Cyrillic ${(cyr / total * 100).round()}%, lower ${(lower * 100).round()}%, top-letters ${(top * 100).round()}%';
+    plaus = lower < 0.7 || top < 0.3
+        ? 0
+        : (lower > 0.75 ? 1.0 : lower) *
+              (top / 0.55).clamp(0, 1) *
+              (cyr / total);
+    why =
+        'Cyrillic ${(cyr / total * 100).round()}%, lower ${(lower * 100).round()}%, top-letters ${(top * 100).round()}%';
   } else {
     // Latin: accented letters should be a minority inside words.
     var withExt = 0, sane = 0;
@@ -212,7 +251,11 @@ final _latinWord = RegExp(r'[A-Za-zÀ-ɏ]+');
     final sanity = withExt == 0 ? 0.0 : sane / withExt;
     // Under half the accented words plausible: CJK bytes read as Latin.
     plaus = sanity < 0.5 ? 0 : sanity * (latinExt / total);
-    why = 'Latin-ext ${(latinExt / total * 100).round()}%, sane words ${(sanity * 100).round()}%';
+    why =
+        'Latin-ext ${(latinExt / total * 100).round()}%, sane words ${(sanity * 100).round()}%';
   }
-  return (plaus - errRate * 2, '$why, errors ${(errRate * 100).toStringAsFixed(1)}%');
+  return (
+    plaus - errRate * 2,
+    '$why, errors ${(errRate * 100).toStringAsFixed(1)}%',
+  );
 }

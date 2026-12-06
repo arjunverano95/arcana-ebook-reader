@@ -349,9 +349,8 @@ class AppDatabase extends _$AppDatabase {
     return query.map((row) => row.readTable(tags)).get();
   }
 
-  Future<int> addTagToBook(String bookId, int tagId) => into(
-    bookTags,
-  ).insert(BookTagsCompanion(bookId: Value(bookId), tagId: Value(tagId)));
+  Future<int> addTagToBook(String bookId, int tagId) => into(bookTags)
+      .insert(BookTagsCompanion(bookId: Value(bookId), tagId: Value(tagId)));
 
   Future<int> removeTagFromBook(String bookId, int tagId) => (delete(
     bookTags,

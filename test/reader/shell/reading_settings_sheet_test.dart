@@ -122,9 +122,7 @@ void main() {
     test('the container ladder rises from the page toward the text', () {
       final ThemeData theme = readerPageTheme(ReaderThemeKind.sepia);
       final ColorScheme scheme = theme.colorScheme;
-      final ReaderPalette palette = theme
-          .extension<ReaderPalettes>()!
-          .sepia;
+      final ReaderPalette palette = theme.extension<ReaderPalettes>()!.sepia;
       final List<Color> ladder = <Color>[
         scheme.surfaceContainerLowest,
         scheme.surfaceContainerLow,
@@ -361,14 +359,11 @@ void main() {
       ) async {
         await _openSheet(tester, changes: <ReadingSettings>[]);
 
-        for (final String tooltip in <String>[
-          'Smaller text',
-          'Larger text',
-        ]) {
+        for (final String tooltip in <String>['Smaller text', 'Larger text']) {
           expect(
-            tester.getSize(find.byType(IconButton).at(
-              tooltip == 'Smaller text' ? 0 : 1,
-            )),
+            tester.getSize(
+              find.byType(IconButton).at(tooltip == 'Smaller text' ? 0 : 1),
+            ),
             const Size.square(48),
           );
         }
@@ -504,7 +499,11 @@ void main() {
 
         expect(changes[0].lineHeight, 1.8);
         expect(changes[1].margin, 32);
-        expect(changes[1].lineHeight, 1.8, reason: 'each pick builds on the last');
+        expect(
+          changes[1].lineHeight,
+          1.8,
+          reason: 'each pick builds on the last',
+        );
         expect(changes[2].typeface, ReaderTypeface.sans);
         expect(changes[2].margin, 32);
       });
@@ -543,12 +542,18 @@ void main() {
       ) async {
         await _openSheet(tester, changes: <ReadingSettings>[]);
 
-        expect(tester.widget<Text>(find.text('Serif')).style?.fontFamily, 'serif');
+        expect(
+          tester.widget<Text>(find.text('Serif')).style?.fontFamily,
+          'serif',
+        );
         expect(
           tester.widget<Text>(find.text('Sans')).style?.fontFamily,
           'sans-serif',
         );
-        expect(tester.widget<Text>(find.text('Original')).style?.fontFamily, isNull);
+        expect(
+          tester.widget<Text>(find.text('Original')).style?.fontFamily,
+          isNull,
+        );
       });
     });
 
@@ -565,9 +570,8 @@ void main() {
           ),
         );
 
-        final ColorScheme sepia = readerPageTheme(
-          ReaderThemeKind.sepia,
-        ).colorScheme;
+        final ColorScheme sepia = readerPageTheme(ReaderThemeKind.sepia)
+            .colorScheme;
         expect(_sheetColor(tester), sepia.surfaceContainer);
         final BoxDecoration handle =
             tester
@@ -591,9 +595,8 @@ void main() {
         await tester.tap(find.byKey(const Key('theme-swatch-dark')));
         await tester.pumpAndSettle();
 
-        final ColorScheme dark = readerPageTheme(
-          ReaderThemeKind.dark,
-        ).colorScheme;
+        final ColorScheme dark = readerPageTheme(ReaderThemeKind.dark)
+            .colorScheme;
         expect(_sheetColor(tester), dark.surfaceContainer);
         final BoxDecoration handle =
             tester

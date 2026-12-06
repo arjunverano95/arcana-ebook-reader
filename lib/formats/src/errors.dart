@@ -45,13 +45,18 @@ class ImportException implements Exception {
   const ImportException(this.kind, this.message, {this.detected});
 
   @override
-  String toString() => 'ImportException(${kind.name}${detected == null ? '' : ', $detected'}): $message';
+  String toString() =>
+      'ImportException(${kind.name}${detected == null ? '' : ', $detected'}): $message';
 }
 
 Never corrupt(String message, {String? detected}) =>
     throw ImportException(ImportErrorKind.corrupt, message, detected: detected);
 
-Never truncated(String message, {String? detected}) =>
-    throw ImportException(ImportErrorKind.truncated, message, detected: detected);
+Never truncated(String message, {String? detected}) => throw ImportException(
+  ImportErrorKind.truncated,
+  message,
+  detected: detected,
+);
 
-Never tooLarge(String message) => throw ImportException(ImportErrorKind.tooLarge, message);
+Never tooLarge(String message) =>
+    throw ImportException(ImportErrorKind.tooLarge, message);

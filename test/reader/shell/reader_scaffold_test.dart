@@ -810,9 +810,8 @@ void main() {
 
           await _tapAndSettle(tester, adapter, 0.5);
 
-          final ColorScheme sepia = readerPageTheme(
-            ReaderThemeKind.sepia,
-          ).colorScheme;
+          final ColorScheme sepia = readerPageTheme(ReaderThemeKind.sepia)
+              .colorScheme;
           expect(_topBarColor(tester), sepia.surfaceContainer);
           expect(
             tester.widget<Text>(find.text(_title).last).style?.color,

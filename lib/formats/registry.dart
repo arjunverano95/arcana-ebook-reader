@@ -58,9 +58,15 @@ const int converterVersion = 1;
 ///
 /// [booksDir] is named because `lib/formats` is pure Dart and cannot know the
 /// app's books directory.
-String convertedPathFor(String hash, int converterVersion, {required String booksDir}) {
+String convertedPathFor(
+  String hash,
+  int converterVersion, {
+  required String booksDir,
+}) {
   final sep = Platform.pathSeparator;
-  final dir = booksDir.endsWith(sep) || booksDir.endsWith('/') ? booksDir : '$booksDir$sep';
+  final dir = booksDir.endsWith(sep) || booksDir.endsWith('/')
+      ? booksDir
+      : '$booksDir$sep';
   return '$dir$hash.v$converterVersion.epub';
 }
 
@@ -217,26 +223,42 @@ void ensureFormatEnabled(FormatEntry entry) {
 HandlerResult _epubHandler(FormatInput i) {
   final zip = i.detection.zip!;
   verifyZip(zip);
-  return (meta: inspectEpub(zip, fallbackTitle: i.fallbackTitle, warnings: i.warnings), toc: const <NavPoint>[]);
+  return (
+    meta: inspectEpub(
+      zip,
+      fallbackTitle: i.fallbackTitle,
+      warnings: i.warnings,
+    ),
+    toc: const <NavPoint>[],
+  );
 }
 
-HandlerResult _pdfHandler(FormatInput i) =>
-    (meta: inspectPdf(i.source, fallbackTitle: i.fallbackTitle, warnings: i.warnings), toc: const <NavPoint>[]);
+HandlerResult _pdfHandler(FormatInput i) => (
+  meta: inspectPdf(
+    i.source,
+    fallbackTitle: i.fallbackTitle,
+    warnings: i.warnings,
+  ),
+  toc: const <NavPoint>[],
+);
 
 HandlerResult _cbzHandler(FormatInput i) {
   final zip = i.detection.zip!;
   verifyZip(zip);
-  return (meta: inspectCbz(zip, fallbackTitle: i.fallbackTitle, warnings: i.warnings), toc: const <NavPoint>[]);
+  return (
+    meta: inspectCbz(zip, fallbackTitle: i.fallbackTitle, warnings: i.warnings),
+    toc: const <NavPoint>[],
+  );
 }
 
 HandlerResult _txtHandler(FormatInput i) => textToEpub(
-      i.source.chunks(),
-      encodingSample(i.source),
-      i.writer!,
-      fallbackTitle: i.fallbackTitle,
-      warnings: i.warnings,
-      encoding: i.encoding,
-    );
+  i.source.chunks(),
+  encodingSample(i.source),
+  i.writer!,
+  fallbackTitle: i.fallbackTitle,
+  warnings: i.warnings,
+  encoding: i.encoding,
+);
 
 HandlerResult _kf8Handler(FormatInput i) {
   final book = i.detection.mobi!;
@@ -255,7 +277,13 @@ HandlerResult _mobiHandler(FormatInput i) {
       i.warnings.addAll(d.mobi!.warnings);
       return (meta: meta, toc: toc);
     case BookFormat.palmDoc:
-      return palmDocToEpub(d.pdb!, i.writer!, fallbackTitle: i.fallbackTitle, warnings: i.warnings, encoding: i.encoding);
+      return palmDocToEpub(
+        d.pdb!,
+        i.writer!,
+        fallbackTitle: i.fallbackTitle,
+        warnings: i.warnings,
+        encoding: i.encoding,
+      );
     default:
       throw StateError('${d.format} is not a MOBI-family format');
   }
@@ -265,7 +293,12 @@ HandlerResult _fb2Handler(FormatInput i) {
   final d = i.detection;
   switch (d.format) {
     case BookFormat.fb2:
-      return fb2ToEpub(i.source.chunks(), i.writer!, fallbackTitle: i.fallbackTitle, warnings: i.warnings);
+      return fb2ToEpub(
+        i.source.chunks(),
+        i.writer!,
+        fallbackTitle: i.fallbackTitle,
+        warnings: i.warnings,
+      );
     case BookFormat.fb2Zip:
       return fb2ToEpub(
         d.zip!.chunks(d.entry!, maxBytes: maxFb2Bytes),

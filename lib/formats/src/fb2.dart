@@ -1,7 +1,8 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:xml/xml.dart' show XmlDefaultEntityMapping, XmlException, XmlTagException;
+import 'package:xml/xml.dart'
+    show XmlDefaultEntityMapping, XmlException, XmlTagException;
 import 'package:xml/xml_events.dart';
 
 import 'epub_writer.dart';
@@ -36,21 +37,35 @@ div.image img { max-width: 100%; }
 /// names an encoding this library lacks, or a UTF-8 claim the bytes break,
 /// falls back to detection with a warning.
 TextCodec fb2Codec(Uint8List head, List<String> warnings) {
-  if (head.length >= 3 && head[0] == 0xEF && head[1] == 0xBB && head[2] == 0xBF) return utf8Codec;
+  if (head.length >= 3 &&
+      head[0] == 0xEF &&
+      head[1] == 0xBB &&
+      head[2] == 0xBF) {
+    return utf8Codec;
+  }
   if (head.length >= 2 && head[0] == 0xFF && head[1] == 0xFE) return utf16le;
   if (head.length >= 2 && head[0] == 0xFE && head[1] == 0xFF) return utf16be;
   final u16 = utf16ByNulPattern(head);
   if (u16 != null) return u16;
-  final prolog = latin1.decode(head.length > 1024 ? Uint8List.sublistView(head, 0, 1024) : head);
-  final m = RegExp(r'''^\s*<\?xml[^>]*\bencoding\s*=\s*["']([^"']+)["']''').firstMatch(prolog);
+  final prolog = latin1.decode(
+    head.length > 1024 ? Uint8List.sublistView(head, 0, 1024) : head,
+  );
+  final m = RegExp(r'''^\s*<\?xml[^>]*\bencoding\s*=\s*["']([^"']+)["']''')
+      .firstMatch(prolog);
   final guess = detectEncoding(head);
   if (m == null) {
-    if (guess.codec != utf8Codec) warnings.add('FB2 has no encoding declaration and is not UTF-8; decoded as ${guess.codec.name}');
+    if (guess.codec != utf8Codec) {
+      warnings.add(
+        'FB2 has no encoding declaration and is not UTF-8; decoded as ${guess.codec.name}',
+      );
+    }
     return guess.codec == utf8Codec ? utf8Codec : guess.codec;
   }
   final declared = codecForLabel(m.group(1)!);
   if (declared == null) {
-    warnings.add('FB2 declares encoding "${m.group(1)}", which is not supported; decoded as ${guess.codec.name}');
+    warnings.add(
+      'FB2 declares encoding "${m.group(1)}", which is not supported; decoded as ${guess.codec.name}',
+    );
     return guess.codec;
   }
   if (declared == utf8Codec && guess.codec != utf8Codec) {
@@ -90,20 +105,29 @@ class _EventSink implements Sink<List<XmlEvent>> {
   final hb = BytesBuilder();
   first.forEach(hb.add);
   final head = hb.takeBytes();
-  if (head.isEmpty) throw const ImportException(ImportErrorKind.empty, 'the FictionBook document is empty', detected: 'fb2');
+  if (head.isEmpty) {
+    throw const ImportException(
+      ImportErrorKind.empty,
+      'the FictionBook document is empty',
+      detected: 'fb2',
+    );
+  }
   final codec = fb2Codec(head, warnings);
 
   final c = _Fb2(w, warnings);
   w.addStylesheet('style.css', _css);
   var events = 0;
-  final input = XmlEventDecoder(
-    entityMapping: const XmlDefaultEntityMapping.html5(), // &nbsp; and friends appear in real FB2
-    validateNesting: true,
-    validateDocument: true,
-  ).startChunkedConversion(_EventSink((list) {
-    events += list.length;
-    list.forEach(c.event);
-  }));
+  final input =
+      XmlEventDecoder(
+        entityMapping: const XmlDefaultEntityMapping.html5(), // &nbsp; and friends appear in real FB2
+        validateNesting: true,
+        validateDocument: true,
+      ).startChunkedConversion(
+        _EventSink((list) {
+          events += list.length;
+          list.forEach(c.event);
+        }),
+      );
 
   var pending = '';
   var sinceEvents = 0;
@@ -124,7 +148,12 @@ class _EventSink implements Sink<List<XmlEvent>> {
     final before = events;
     input.add(pending.substring(0, cut));
     sinceEvents = events == before ? sinceEvents + cut : 0;
-    if (sinceEvents > (8 << 20)) corrupt('FB2 stops parsing as XML (8 MB without a complete element)', detected: 'fb2');
+    if (sinceEvents > (8 << 20)) {
+      corrupt(
+        'FB2 stops parsing as XML (8 MB without a complete element)',
+        detected: 'fb2',
+      );
+    }
     pending = pending.substring(cut);
   }
 
@@ -137,7 +166,9 @@ class _EventSink implements Sink<List<XmlEvent>> {
     }
     while (it.moveNext()) {
       total += it.current.length;
-      if (total > maxFb2Bytes) tooLarge('FictionBook is over ${maxFb2Bytes >> 20} MB');
+      if (total > maxFb2Bytes) {
+        tooLarge('FictionBook is over ${maxFb2Bytes >> 20} MB');
+      }
       feed(dec.add(it.current));
     }
     feed(dec.close());
@@ -148,9 +179,15 @@ class _EventSink implements Sink<List<XmlEvent>> {
     if (pending.isNotEmpty) input.add(pending);
     input.close();
   } on XmlTagException catch (e) {
-    truncated('FB2 ends before its closing tags (${e.message})', detected: 'fb2');
+    truncated(
+      'FB2 ends before its closing tags (${e.message})',
+      detected: 'fb2',
+    );
   } on XmlException catch (e) {
-    corrupt('FB2 is not well-formed XML at its end: ${e.message}', detected: 'fb2');
+    corrupt(
+      'FB2 is not well-formed XML at its end: ${e.message}',
+      detected: 'fb2',
+    );
   }
   return c.finish(fallbackTitle);
 }
@@ -163,8 +200,21 @@ class _Doc {
 }
 
 const _inlineParents = {
-  'p', 'v', 'subtitle', 'text-author', 'td', 'th', 'a', 'strong', 'emphasis', 'style', 'strikethrough', 'sub', 'sup',
-  'code', 'date',
+  'p',
+  'v',
+  'subtitle',
+  'text-author',
+  'td',
+  'th',
+  'a',
+  'strong',
+  'emphasis',
+  'style',
+  'strikethrough',
+  'sub',
+  'sup',
+  'code',
+  'date',
 };
 
 const _simple = <String, (String, String)>{
@@ -257,7 +307,9 @@ class _Fb2 {
     if (_skip > 0 || _stack.isEmpty) return;
     if (_bin != null) {
       if (_bin!.length + raw.length > _maxBinaryBase64) {
-        warnings.add('image "$_binId" is over ${_maxBinaryBase64 >> 20} MB of base64; skipped');
+        warnings.add(
+          'image "$_binId" is over ${_maxBinaryBase64 >> 20} MB of base64; skipped',
+        );
         _bin = null;
       } else {
         _bin!.write(raw);
@@ -282,7 +334,12 @@ class _Fb2 {
       return;
     }
     if (_stack.isEmpty) {
-      if (name != 'FictionBook') corrupt('the root element is <$name>, not <FictionBook>', detected: 'fb2');
+      if (name != 'FictionBook') {
+        corrupt(
+          'the root element is <$name>, not <FictionBook>',
+          detected: 'fb2',
+        );
+      }
       _stack.add(name);
       return;
     }
@@ -344,9 +401,9 @@ class _Fb2 {
       case 'description/title-info/author':
         _author = {};
       case 'description/title-info/author/first-name' ||
-            'description/title-info/author/middle-name' ||
-            'description/title-info/author/last-name' ||
-            'description/title-info/author/nickname':
+          'description/title-info/author/middle-name' ||
+          'description/title-info/author/last-name' ||
+          'description/title-info/author/nickname':
         _beginCapture(name);
       case 'description/title-info/lang':
         _beginCapture('lang');
@@ -356,7 +413,9 @@ class _Fb2 {
         _beginCapture('publisher');
       case 'description/title-info/coverpage/image':
         final href = _attr(e, 'href');
-        if (href != null && href.startsWith('#') && coverId == null) coverId = href.substring(1);
+        if (href != null && href.startsWith('#') && coverId == null) {
+          coverId = href.substring(1);
+        }
     }
   }
 
@@ -368,7 +427,10 @@ class _Fb2 {
 
   void _descEnd(String name) {
     if (_capture != null && _stack.length + 1 == _captureDepth) {
-      final v = _capture.toString().replaceAll(RegExp(r'[ \t\r\f]+'), ' ').trim();
+      final v = _capture
+          .toString()
+          .replaceAll(RegExp(r'[ \t\r\f]+'), ' ')
+          .trim();
       _capture = null;
       switch (_captureField) {
         case 'title':
@@ -378,7 +440,9 @@ class _Fb2 {
         case 'publisher':
           if (v.isNotEmpty) publisher ??= v;
         case 'annotation':
-          if (v.isNotEmpty) annotation ??= v.replaceAll(RegExp(r'\s*\n\s*'), '\n');
+          if (v.isNotEmpty) {
+            annotation ??= v.replaceAll(RegExp(r'\s*\n\s*'), '\n');
+          }
         default:
           if (v.isNotEmpty) _author?[_captureField!] = v;
       }
@@ -386,7 +450,11 @@ class _Fb2 {
     }
     if (name == 'author' && _author != null && _stack.last == 'title-info') {
       final a = _author!;
-      final full = [a['first-name'], a['middle-name'], a['last-name']].whereType<String>().join(' ').trim();
+      final full = [
+        a['first-name'],
+        a['middle-name'],
+        a['last-name'],
+      ].whereType<String>().join(' ').trim();
       final shown = full.isNotEmpty ? full : (a['nickname'] ?? '');
       if (shown.isNotEmpty) authors.add(shown);
       _author = null;
@@ -396,12 +464,18 @@ class _Fb2 {
   // -------------------------------------------------------------- body
 
   void _newDoc(String file) {
-    if (_doc != null && _doc!.html.toString().trim().isEmpty && _doc!.file.startsWith('fb') && file.startsWith('fb')) return;
+    if (_doc != null &&
+        _doc!.html.toString().trim().isEmpty &&
+        _doc!.file.startsWith('fb') &&
+        file.startsWith('fb')) {
+      return;
+    }
     _doc = _Doc(file);
     _docs.add(_doc!);
   }
 
-  String _mainFile() => 'fb${_docs.where((d) => d.file.startsWith('fb')).length.toString().padLeft(4, '0')}.xhtml';
+  String _mainFile() =>
+      'fb${_docs.where((d) => d.file.startsWith('fb')).length.toString().padLeft(4, '0')}.xhtml';
 
   void _startBody(XmlStartElementEvent e) {
     _bodyNo++;
@@ -422,7 +496,9 @@ class _Fb2 {
   void _endBody() {
     _close.removeLast();
     if (_bodyName != null && !_bodyHasToc) {
-      final label = _bodyName!.isEmpty ? 'Notes' : _bodyName![0].toUpperCase() + _bodyName!.substring(1);
+      final label = _bodyName!.isEmpty
+          ? 'Notes'
+          : _bodyName![0].toUpperCase() + _bodyName!.substring(1);
       toc.add(NavPoint(label, _doc!.file));
       _doc!.title ??= label;
     }
@@ -460,14 +536,20 @@ class _Fb2 {
         _sectionDepth++;
         if (_sectionDepth == 1 && _bodyName == null) _newDoc(_mainFile());
         var sid = id;
-        if (sid == null || sid.isEmpty || _usedIds.contains(safeXmlId(sid))) sid = 'arcana-s${_genId++}';
-        if (id != null && id.isNotEmpty) _idFile.putIfAbsent(id, () => _doc!.file);
+        if (sid == null || sid.isEmpty || _usedIds.contains(safeXmlId(sid))) {
+          sid = 'arcana-s${_genId++}';
+        }
+        if (id != null && id.isNotEmpty) {
+          _idFile.putIfAbsent(id, () => _doc!.file);
+        }
         _sectionIds.add(sid);
         _open('<section', '</section>', sid);
       case 'title':
         _titleP = 0;
         if (parent == 'section' || parent == 'body') {
-          final level = _sectionDepth == 0 ? 1 : (_sectionDepth > 6 ? 6 : _sectionDepth);
+          final level = _sectionDepth == 0
+              ? 1
+              : (_sectionDepth > 6 ? 6 : _sectionDepth);
           _title = StringBuffer();
           _titleInSection = parent == 'section';
           _open('<h$level', '</h$level>', id);
@@ -491,7 +573,11 @@ class _Fb2 {
         final href = _attr(e, 'href');
         if (href != null && href.startsWith('#') && href.length > 1) {
           final ph = 'I${_ref(href.substring(1), _attr(e, 'alt') ?? '')}';
-          _write(_inlineParents.contains(parent) ? ph : '<div class="image"${_idAttr(id)}>$ph</div>');
+          _write(
+            _inlineParents.contains(parent)
+                ? ph
+                : '<div class="image"${_idAttr(id)}>$ph</div>',
+          );
         }
         _close.add('');
       case 'a':
@@ -499,7 +585,8 @@ class _Fb2 {
         var h = '';
         if (href != null && href.startsWith('#') && href.length > 1) {
           h = 'L${_ref(href.substring(1))}';
-        } else if (href != null && RegExp(r'^(https?|mailto):', caseSensitive: false).hasMatch(href)) {
+        } else if (href != null &&
+            RegExp(r'^(https?|mailto):', caseSensitive: false).hasMatch(href)) {
           h = ' href="${esc(href)}"';
         }
         final note = _attr(e, 'type') == 'note' ? ' epub:type="noteref"' : '';
@@ -512,7 +599,10 @@ class _Fb2 {
           if (v != null && _digits.hasMatch(v)) attrs.write(' $k="$v"');
         }
         final align = _attr(e, 'align');
-        if (align != null && const {'left', 'right', 'center'}.contains(align)) attrs.write(' style="text-align: $align"');
+        if (align != null &&
+            const {'left', 'right', 'center'}.contains(align)) {
+          attrs.write(' style="text-align: $align"');
+        }
         _open('<$name$attrs', '</$name>', id);
       default:
         final s = _simple[name];
@@ -536,7 +626,13 @@ class _Fb2 {
       _doc!.title ??= label;
       if (_bodyName == null) {
         if (_titleInSection && _sectionIds.isNotEmpty) {
-          toc.add(NavPoint(label, '${_doc!.file}#${safeXmlId(_sectionIds.last)}', _sectionDepth - 1));
+          toc.add(
+            NavPoint(
+              label,
+              '${_doc!.file}#${safeXmlId(_sectionIds.last)}',
+              _sectionDepth - 1,
+            ),
+          );
         }
       } else if (!_titleInSection && !_bodyHasToc) {
         toc.add(NavPoint(label, _doc!.file));
@@ -577,14 +673,14 @@ class _Fb2 {
   // ----------------------------------------------------------- finish
 
   String _resolve(String html) => html.replaceAllMapped(_placeholder, (m) {
-        final (id, alt) = _refs[int.parse(m.group(2)!)];
-        if (m.group(1) == 'I') {
-          final h = _binHref[id];
-          return h == null ? '' : '<img src="$h" alt="${esc(alt)}"/>';
-        }
-        final f = _idFile[id];
-        return f == null ? '' : ' href="$f#${safeXmlId(id)}"';
-      });
+    final (id, alt) = _refs[int.parse(m.group(2)!)];
+    if (m.group(1) == 'I') {
+      final h = _binHref[id];
+      return h == null ? '' : '<img src="$h" alt="${esc(alt)}"/>';
+    }
+    final f = _idFile[id];
+    return f == null ? '' : ' href="$f#${safeXmlId(id)}"';
+  });
 
   ({BookMetadata meta, List<NavPoint> toc}) finish(String fallbackTitle) {
     final bookTitle = title ?? fallbackTitle;
@@ -593,10 +689,20 @@ class _Fb2 {
     for (final d in _docs) {
       final body = d.html.toString();
       if (body.trim().isEmpty) continue;
-      w.addDocument(d.file, xhtmlPage(d.title ?? bookTitle, _resolve(body), lang: language ?? 'und', css: const ['style.css']));
+      w.addDocument(
+        d.file,
+        xhtmlPage(
+          d.title ?? bookTitle,
+          _resolve(body),
+          lang: language ?? 'und',
+          css: const ['style.css'],
+        ),
+      );
       written.add(d.file);
     }
-    if (written.isEmpty) corrupt('FictionBook has no <body> content', detected: 'fb2');
+    if (written.isEmpty) {
+      corrupt('FictionBook has no <body> content', detected: 'fb2');
+    }
     for (final (id, _) in _refs) {
       if (!_binHref.containsKey(id) && !_idFile.containsKey(id)) {
         warnings.add('reference to "#$id" has no target; dropped');

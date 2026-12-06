@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:arcana_ebook_reader/formats/formats.dart';
 import 'package:arcana_ebook_reader/formats/src/file_source.dart';
 import 'package:arcana_ebook_reader/formats/src/images.dart';
+import 'package:arcana_ebook_reader/formats/src/kf8.dart' show svgReplacement;
 import 'package:arcana_ebook_reader/formats/src/zip_reader.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -162,6 +163,69 @@ void main() {
       expect(s.opf, contains('properties="cover-image"'));
       expect(s.navLabels.length, greaterThanOrEqualTo(12));
       expect(bodyText(s), contains('Down the Rabbit-Hole'));
+    });
+    test('KF8 cover: the SVG flow is inlined, named, and no flow file remains', () {
+      final (r, s) = converted('kf8/alice.azw3', BookFormat.kf8, out: 'kf8-cover');
+      final cover = s.docs[s.spine.first]!;
+      expect(cover, contains('<svg'));
+      expect(cover, contains('role="img" aria-label="Alice\'s Adventures in Wonderland"'));
+      expect(RegExp(r'<image\b[^>]*xlink:href="images/img00000\.jpg"').hasMatch(cover), isTrue, reason: cover);
+      expect(cover, isNot(contains('flow004')));
+      // the flow's stylesheets stay under flows/; no src, alt or label may name a flow
+      expect(RegExp(r'\b(?:src|alt|aria-label)="[^"]*flow').hasMatch(cover), isFalse, reason: cover);
+      expect(cover, isNot(contains('<img')));
+      expect(cover, contains('viewBox="0 0 800 1104"'));
+      expect(s.opf, contains('href="images/img00000.jpg"'));
+      expect(s.opf, isNot(contains('image/svg+xml')));
+      expect(RegExp(r'href="flows/[^"]*\.svg"').hasMatch(s.opf), isFalse);
+      final name = s.spine.first.split('/').last;
+      expect(RegExp('<item [^>]*href="$name"[^>]*/>').firstMatch(s.opf)?.group(0), contains('properties="svg"'));
+      for (final d in s.docs.values) {
+        for (final m in RegExp(r'<img\b[^>]*>').allMatches(d)) {
+          expect(m.group(0), isNot(contains('src="flows/')));
+        }
+      }
+      final fs = FileSource.open(File(r.readablePath));
+      try {
+        final names = ZipReader.open(fs).entries.map((e) => e.name);
+        expect(names, contains('OEBPS/images/img00000.jpg'));
+        expect(names.where((n) => n.contains('flows/') && n.endsWith('.svg')), isEmpty);
+      } finally {
+        fs.close();
+      }
+    });
+    test('KF8 cover accessible name: alt, empty alt, non-cover, cover title', () {
+      const svg = '<?xml version="1.0" encoding="UTF-8" standalone="no"?>\n<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">\n'
+          '<!-- cover --><svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" height="100%" '
+          'preserveAspectRatio="xMidYMid meet" version="1.1" viewBox="0 0 800 1104" width="100%" class="calibre">'
+          '<image width="800" height="1104" xlink:href="images/img00000.jpg"/></svg>';
+      String? make(String img, {bool cover = false, String title = 'T'}) => svgReplacement(img, svg, isCover: cover, title: title);
+      final alt = make('<img src="kindle:flow:0004?mime=image/svg+xml" alt="Tom &amp; &quot;Jerry&quot;"/>')!;
+      expect(alt, contains('role="img" aria-label="Tom &amp; &quot;Jerry&quot;"'));
+      expect(alt, startsWith('<svg '));
+      expect(alt, isNot(contains('<?xml')));
+      expect(alt, isNot(contains('DOCTYPE')));
+      expect(alt, isNot(contains('<!--')));
+      expect(alt, endsWith('</svg>'));
+      expect(alt, contains('viewBox="0 0 800 1104"'));
+      expect(alt, contains('preserveAspectRatio="xMidYMid meet"'));
+      expect(alt, contains('width="100%"'));
+      const hidden = ' aria-hidden="true"';
+      expect(make('<img src="x" alt=""/>'), contains(hidden));
+      expect(make('<img src="x" alt=""/>', cover: true), contains(hidden));
+      expect(make('<img src="x"/>'), contains(hidden));
+      expect(make('<img src="x"/>'), isNot(contains('role=')));
+      expect(make('<img src="x"/>', cover: true, title: 'A & B "C"'), contains('role="img" aria-label="A &amp; B &quot;C&quot;"'));
+      expect(make('<img src="x"/>', cover: true, title: ''), contains(hidden));
+      // id and aid ride along unless the root has its own
+      final ids = make('<img src="x" id="c" aid="7"/>')!;
+      expect(ids, contains(' id="c"'));
+      expect(ids, contains(' aid="7"'));
+      expect(svgReplacement('<img id="c"/>', svg.replaceFirst('<svg ', '<svg id="mine" '), isCover: false, title: '')!, allOf(contains('id="mine"'), isNot(contains('id="c"'))));
+      // svg: prefixes go, an SVG with no root is refused
+      final prefixed = svgReplacement('<img/>', '<svg:svg xmlns:svg="http://www.w3.org/2000/svg"><svg:image/></svg:svg>', isCover: false, title: '')!;
+      expect(prefixed, allOf(startsWith('<svg '), contains('<image/>'), endsWith('</svg>'), contains('xmlns="http://www.w3.org/2000/svg"')));
+      expect(svgReplacement('<img/>', 'not svg', isCover: false, title: ''), isNull);
     });
     test('PalmDOC uncompressed and LZ77 decode to the same documents', () {
       final (a, sa) = converted('palmdoc/pride-none.pdb', BookFormat.palmDoc, out: 'pd-a');

@@ -86,4 +86,68 @@ void main() {
       });
     },
   );
+
+  group('epubView.js loadBook shows the open again after a resize before the first location', () {
+    final file = File(
+      'third_party/flutter_epub_viewer/lib/assets/webpage/html/epubView.js',
+    );
+    final src = file.readAsStringSync().replaceAll('\r\n', '\n');
+
+    /// The source from [start] to the next top-level function (or the end).
+    String body(String start) {
+      final from = src.indexOf(start);
+      expect(from, isNonNegative, reason: '$start is missing');
+      final next = src.indexOf('\nfunction ', from + start.length);
+      return next < 0 ? src.substring(from) : src.substring(from, next);
+    }
+
+    test('loadBook registers a resized handler', () {
+      expect(body('function loadBook('), contains('rendition.on("resized"'));
+    });
+
+    test('the handler returns when there is a location', () {
+      expect(
+        body('function loadBook('),
+        contains('openRendition.location && openRendition.location.start'),
+      );
+    });
+
+    test('the handler is guarded by the load token', () {
+      expect(
+        body('function loadBook('),
+        contains('loadToken !== currentLoadToken'),
+      );
+    });
+
+    test('the handler coalesces a burst of resizes', () {
+      expect(body('function loadBook('), contains('openRedisplayPending'));
+    });
+
+    test('the handler empties the manager queue and resets it', () {
+      final load = body('function loadBook(');
+      expect(load, contains('queue.clear()'));
+      expect(load, contains('queue.running = undefined'));
+    });
+
+    test('the handler shows the open target again', () {
+      expect(
+        body('function loadBook('),
+        contains('openRendition.display(openTarget)'),
+      );
+    });
+
+    test('the resized registration comes after the initial displays', () {
+      final load = body('function loadBook(');
+      final resized = load.indexOf('rendition.on("resized"');
+      final initialCalls = RegExp(r'displayed = rendition\.display\(')
+          .allMatches(load)
+          .map((m) => m.start)
+          .toList();
+      expect(resized, isNonNegative);
+      expect(initialCalls, isNotEmpty);
+      for (final at in initialCalls) {
+        expect(at, lessThan(resized));
+      }
+    });
+  });
 }

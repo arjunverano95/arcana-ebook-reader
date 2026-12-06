@@ -76,21 +76,21 @@ void main() {
 
       expect(find.text('About'), findsOneWidget);
       expect(find.text('Arcana Ebook Reader'), findsOneWidget);
-      expect(find.text('Version 1.0.0 (1)'), findsOneWidget);
+      expect(find.text('Version 1.0.0'), findsOneWidget);
+      expect(find.textContaining('(1)'), findsNothing);
       expect(
         find.text('Arcana collects no data. Your books stay on your device.'),
         findsOneWidget,
       );
     });
 
-    testWidgets('the rows read Privacy policy, Terms of use, Licences', (
+    testWidgets('the rows read Privacy policy, then Terms of use', (
       WidgetTester tester,
     ) async {
       await _open(tester);
 
       double top(String title) => tester.getTopLeft(find.text(title)).dy;
       expect(top('Privacy policy'), lessThan(top('Terms of use')));
-      expect(top('Terms of use'), lessThan(top('Licences')));
 
       Finder icon(String title, IconData data) => find.descendant(
         of: find.widgetWithText(ListTile, title),
@@ -98,7 +98,9 @@ void main() {
       );
       expect(icon('Privacy policy', Icons.open_in_new), findsOneWidget);
       expect(icon('Terms of use', Icons.open_in_new), findsOneWidget);
-      expect(icon('Licences', Icons.chevron_right), findsOneWidget);
+      expect(find.byType(ListTile), findsNWidgets(2));
+      expect(find.text('Licences'), findsNothing);
+      expect(find.byIcon(Icons.chevron_right), findsNothing);
     });
 
     testWidgets('the Privacy policy row opens the hosted page', (
@@ -173,19 +175,6 @@ void main() {
         findsOneWidget,
       );
     });
-
-    testWidgets('the Licences row opens the licence page', (
-      WidgetTester tester,
-    ) async {
-      await _open(tester);
-
-      await tester.tap(find.text('Licences'));
-      // The page shows a spinner while it loads, so it never settles.
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 500));
-
-      expect(find.byType(LicensePage), findsOneWidget);
-    });
   });
 
   group('text sizes', () {
@@ -197,14 +186,13 @@ void main() {
       final Map<String, double> sizes = _sizes(tester);
       expect(sizes['About'], greaterThanOrEqualTo(16));
       expect(sizes['Arcana Ebook Reader'], greaterThanOrEqualTo(16));
-      expect(sizes['Version 1.0.0 (1)'], greaterThanOrEqualTo(14));
+      expect(sizes['Version 1.0.0'], greaterThanOrEqualTo(14));
       expect(
         sizes['Arcana collects no data. Your books stay on your device.'],
         greaterThanOrEqualTo(14),
       );
       expect(sizes['Privacy policy'], greaterThanOrEqualTo(14));
       expect(sizes['Terms of use'], greaterThanOrEqualTo(14));
-      expect(sizes['Licences'], greaterThanOrEqualTo(14));
     });
   });
 
@@ -215,7 +203,7 @@ void main() {
 
       await _scrollToEnd(tester);
       expect(tester.takeException(), isNull);
-      expect(find.text('Licences'), findsOneWidget);
+      expect(find.text('Terms of use'), findsOneWidget);
     });
   });
 

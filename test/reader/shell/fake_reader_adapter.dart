@@ -8,7 +8,13 @@ import 'package:material_ui/material_ui.dart';
 /// A [ReaderAdapter] the shell tests drive by hand: they emit progress, load
 /// errors and taps, complete [ready], and read back what the shell asked of it.
 class FakeReaderAdapter implements ReaderAdapter {
-  FakeReaderAdapter({this.extraActions = const <ReaderAction>[]});
+  FakeReaderAdapter({
+    this.extraActions = const <ReaderAction>[],
+    this.capabilities = const ReaderCapabilities(
+      controls: <ReaderControl>{},
+      themeCoversPage: true,
+    ),
+  });
 
   final StreamController<ReaderProgress> _progress =
       StreamController<ReaderProgress>.broadcast();
@@ -49,10 +55,7 @@ class FakeReaderAdapter implements ReaderAdapter {
   Future<void> get ready => readyCompleter.future;
 
   @override
-  ReaderCapabilities get capabilities => const ReaderCapabilities(
-    controls: <ReaderControl>{},
-    themeCoversPage: true,
-  );
+  final ReaderCapabilities capabilities;
 
   @override
   final List<ReaderAction> extraActions;

@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:arcana_ebook_reader/util/log.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
@@ -20,6 +22,7 @@ class AppPrefs {
     this._libraryView,
     this._librarySort,
     ThemeMode themeMode,
+    this._readerSettings,
   ) : _themeMode = ValueNotifier<ThemeMode>(themeMode);
 
   static const String _tag = 'AppPrefs';
@@ -33,11 +36,15 @@ class AppPrefs {
   /// The key the app's theme mode is stored under.
   static const String themeModeKey = 'appearance.theme';
 
+  /// The key the reader's settings are stored under, as a JSON map.
+  static const String readerSettingsKey = 'reader.settings';
+
   /// Every key this class may read or write. Add a new key here too.
   static const Set<String> _allowList = {
     libraryViewKey,
     librarySortKey,
     themeModeKey,
+    readerSettingsKey,
   };
 
   /// The stored values, or null when storage could not be opened.
@@ -46,6 +53,7 @@ class AppPrefs {
   LibraryView _libraryView;
   LibrarySort _librarySort;
   final ValueNotifier<ThemeMode> _themeMode;
+  Map<String, Object?>? _readerSettings;
 
   /// Opens the stored preferences. Never throws: when storage fails it logs
   /// the error and returns defaults that live in memory only.
@@ -62,6 +70,7 @@ class AppPrefs {
         _read(store, libraryViewKey, LibraryView.values, LibraryView.grid),
         _read(store, librarySortKey, LibrarySort.values, LibrarySort.titleAsc),
         _read(store, themeModeKey, ThemeMode.values, ThemeMode.system),
+        _readJson(store, readerSettingsKey),
       );
     } catch (error, stack) {
       logError(_tag, error, stack);
@@ -70,8 +79,26 @@ class AppPrefs {
         LibraryView.grid,
         LibrarySort.titleAsc,
         ThemeMode.system,
+        null,
       );
     }
+  }
+
+  /// The JSON map stored under [key], or null when none is stored or the
+  /// stored value is not a JSON map.
+  static Map<String, Object?>? _readJson(
+    SharedPreferencesWithCache store,
+    String key,
+  ) {
+    final Object? raw = store.get(key);
+    if (raw is! String) return null;
+    try {
+      final Object? decoded = jsonDecode(raw);
+      if (decoded is Map) return Map<String, Object?>.from(decoded);
+    } catch (error, stack) {
+      logError(_tag, error, stack);
+    }
+    return null;
   }
 
   /// The enum value stored under [key], or [fallback] when none is stored or
@@ -102,6 +129,9 @@ class AppPrefs {
   /// Changes whenever [themeMode] does, so the app can follow it.
   ValueListenable<ThemeMode> get themeModeListenable => _themeMode;
 
+  /// The reader's saved settings as a JSON map, or null when none are saved.
+  Map<String, Object?>? get readerSettings => _readerSettings;
+
   /// Saves the Library's layout. The new value is kept for the session even
   /// when the write fails.
   Future<void> setLibraryView(LibraryView value) {
@@ -121,6 +151,13 @@ class AppPrefs {
   Future<void> setThemeMode(ThemeMode value) {
     _themeMode.value = value;
     return _write(themeModeKey, value.name);
+  }
+
+  /// Saves the reader's settings. The new value is kept for the session even
+  /// when the write fails.
+  Future<void> setReaderSettings(Map<String, Object?> value) {
+    _readerSettings = value;
+    return _write(readerSettingsKey, jsonEncode(value));
   }
 
   Future<void> _write(String key, String value) async {

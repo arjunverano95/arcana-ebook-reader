@@ -1,11 +1,14 @@
 import 'dart:async';
 import 'dart:ui' show DisplayFeature, DisplayFeatureType;
 
+import 'package:arcana_ebook_reader/env.dart';
 import 'package:arcana_ebook_reader/reader/position/reading_position.dart';
 import 'package:arcana_ebook_reader/reader/reader_adapter.dart';
 import 'package:arcana_ebook_reader/reader/shell/position_saver.dart';
 import 'package:arcana_ebook_reader/reader/shell/reader_chrome.dart';
 import 'package:arcana_ebook_reader/reader/shell/reading_settings.dart';
+import 'package:arcana_ebook_reader/reader/shell/reading_settings_sheet.dart';
+import 'package:arcana_ebook_reader/settings/app_prefs.dart';
 import 'package:arcana_ebook_reader/theme/app_theme.dart';
 import 'package:arcana_ebook_reader/widgets/error_view.dart';
 import 'package:flutter/services.dart';
@@ -87,6 +90,7 @@ class ReaderScaffold extends StatefulWidget {
     required this.onRemove,
     this.contentsSlot,
     this.bookmarkSlot,
+    this.prefs,
     this.saveDebounce = const Duration(milliseconds: 600),
     this.saveMaxWait = const Duration(seconds: 1),
   });
@@ -108,6 +112,10 @@ class ReaderScaffold extends StatefulWidget {
   /// The bookmark control for the top bar. Null hides it.
   final ReaderSlotBuilder? bookmarkSlot;
 
+  /// Where the reading settings are loaded from and saved to. Defaults to the
+  /// app environment's; with neither, nothing is read or saved.
+  final AppPrefs? prefs;
+
   final Duration saveDebounce;
   final Duration saveMaxWait;
 
@@ -128,6 +136,8 @@ class _ReaderScaffoldState extends State<ReaderScaffold> {
   bool _failed = false;
   Brightness? _brightness;
   late ReadingSettings _settings;
+
+  AppPrefs? get _prefs => widget.prefs ?? envOrNull?.prefs;
 
   @override
   void initState() {
@@ -155,10 +165,28 @@ class _ReaderScaffoldState extends State<ReaderScaffold> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     final Brightness brightness = Theme.brightnessOf(context);
+    if (_brightness == null) {
+      // The first time only: the saved settings, else the defaults. Nothing is
+      // saved until the user changes something, so the default is worked out
+      // again at each open.
+      _brightness = brightness;
+      final Map<String, Object?>? saved = _prefs?.readerSettings;
+      _settings = saved != null
+          ? ReadingSettings.fromJson(saved, brightness: brightness)
+          : ReadingSettings.defaults(
+              brightness: brightness,
+              textScaler: MediaQuery.textScalerOf(context),
+            );
+      unawaited(_applySettings(_settings));
+      return;
+    }
     if (brightness == _brightness) return;
     _brightness = brightness;
-    _settings = ReadingSettings.forBrightness(brightness);
-    unawaited(_applySettings(_settings));
+    // Only the theme follows the app, and only until the user picks one.
+    final ReadingSettings next = _settings.withBrightness(brightness);
+    if (next == _settings) return;
+    _settings = next;
+    unawaited(_applySettings(next));
   }
 
   Future<void> _applySettings(ReadingSettings settings) async {
@@ -174,6 +202,40 @@ class _ReaderScaffoldState extends State<ReaderScaffold> {
         ),
       );
     }
+  }
+
+  void _onSettingsChanged(ReadingSettings next) {
+    setState(() => _settings = next);
+    unawaited(_applySettings(next));
+    unawaited(_saveSettings(next));
+  }
+
+  Future<void> _saveSettings(ReadingSettings settings) async {
+    try {
+      await _prefs?.setReaderSettings(settings.toJson());
+    } catch (error, stack) {
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: error,
+          stack: stack,
+          library: 'reader shell',
+          context: ErrorDescription('while saving the reading settings'),
+        ),
+      );
+    }
+  }
+
+  void _openSettings(BuildContext context) {
+    // Hidden first, so the page is fully in view above the sheet.
+    _setChromeVisible(false);
+    unawaited(
+      showReadingSettingsSheet(
+        context,
+        settings: _settings,
+        controls: widget.adapter.capabilities.controls,
+        onChanged: _onSettingsChanged,
+      ),
+    );
   }
 
   void _setSystemUi(SystemUiMode mode) {
@@ -247,32 +309,48 @@ class _ReaderScaffoldState extends State<ReaderScaffold> {
         onRemove: widget.onRemove,
       );
     } else {
-      body = Scaffold(
-        backgroundColor: palette.page,
-        resizeToAvoidBottomInset: false,
-        body: Stack(
-          fit: StackFit.expand,
-          children: <Widget>[
-            // The renderer is padded by the cutouts only. viewPadding shrinks
-            // when the system bars hide, which would resize the WebView on
-            // every chrome toggle.
-            Padding(
-              padding: cutoutInsets(
-                MediaQuery.sizeOf(context),
-                MediaQuery.displayFeaturesOf(context),
+      final ThemeData pageTheme = readerPageTheme(_settings.theme);
+      final bool hasSettings = widget.adapter.capabilities.controls.isNotEmpty;
+      // The chrome and the sheets follow the page theme, and the status-bar
+      // icons follow the page's brightness.
+      body = AnnotatedRegion<SystemUiOverlayStyle>(
+        value: pageTheme.appBarTheme.systemOverlayStyle!,
+        child: Theme(
+          data: pageTheme,
+          child: Builder(
+            builder: (BuildContext pageContext) => Scaffold(
+              backgroundColor: palette.page,
+              resizeToAvoidBottomInset: false,
+              body: Stack(
+                fit: StackFit.expand,
+                children: <Widget>[
+                  // The renderer is padded by the cutouts only. viewPadding
+                  // shrinks when the system bars hide, which would resize the
+                  // WebView on every chrome toggle.
+                  Padding(
+                    padding: cutoutInsets(
+                      MediaQuery.sizeOf(pageContext),
+                      MediaQuery.displayFeaturesOf(pageContext),
+                    ),
+                    child: widget.adapter.buildRenderer(pageContext),
+                  ),
+                  if (!_ready)
+                    _LoadingLayer(title: widget.title, palette: palette),
+                  ReaderChrome(
+                    visible: _chromeVisible,
+                    title: widget.title,
+                    progress: _progress,
+                    extraActions: widget.adapter.extraActions,
+                    contentsBuilder: _slot(widget.contentsSlot),
+                    bookmarkBuilder: _slot(widget.bookmarkSlot),
+                    onSettings: hasSettings
+                        ? () => _openSettings(pageContext)
+                        : null,
+                  ),
+                ],
               ),
-              child: widget.adapter.buildRenderer(context),
             ),
-            if (!_ready) _LoadingLayer(title: widget.title, palette: palette),
-            ReaderChrome(
-              visible: _chromeVisible,
-              title: widget.title,
-              progress: _progress,
-              extraActions: widget.adapter.extraActions,
-              contentsBuilder: _slot(widget.contentsSlot),
-              bookmarkBuilder: _slot(widget.bookmarkSlot),
-            ),
-          ],
+          ),
         ),
       );
     }

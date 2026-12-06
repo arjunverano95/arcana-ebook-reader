@@ -778,10 +778,34 @@ void main() {
     ) async {
       final _Rig rig = await _open(tester, books: <Book>[_book('a', 'Alpha')]);
 
-      await tester.tap(find.widgetWithText(FloatingActionButton, 'Import'));
+      await tester.tap(find.byTooltip('Import'));
       await tester.pump();
 
       expect(rig.spy.imports, 1);
+    });
+
+    testWidgets('the FAB is an icon-only circle named Import', (
+      WidgetTester tester,
+    ) async {
+      await _open(tester, books: <Book>[_book('a', 'Alpha')]);
+
+      final FloatingActionButton fab = tester.widget<FloatingActionButton>(
+        find.byType(FloatingActionButton),
+      );
+      expect(fab.shape, isA<CircleBorder>());
+      expect(
+        find.descendant(
+          of: find.byType(FloatingActionButton),
+          matching: find.byType(Text),
+        ),
+        findsNothing,
+      );
+      expect(fab.tooltip, 'Import');
+      expect(find.byTooltip('Import'), findsOneWidget);
+      expect(
+        tester.getSize(find.byType(FloatingActionButton)),
+        const Size(56, 56),
+      );
     });
   });
 

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:arcana_ebook_reader/reader/pages/cbz_reader_adapter.dart';
 import 'package:arcana_ebook_reader/theme/app_theme.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -97,6 +98,11 @@ class _CbzReaderScreenState extends State<CbzReaderScreen> {
   Widget build(BuildContext context) {
     final PageController? pager = _pager;
     if (pager == null) return const SizedBox.shrink();
+    // Read live, so a change of navigation mode or rotation is picked up.
+    final EdgeInsets insets = MediaQuery.systemGestureInsetsOf(context);
+    final double width = MediaQuery.sizeOf(context).width;
+    bool inBand(Offset position) =>
+        position.dx < insets.left || position.dx >= width - insets.right;
     return NotificationListener<ScrollNotification>(
       onNotification: _onScroll,
       child: PageView.builder(
@@ -109,16 +115,53 @@ class _CbzReaderScreenState extends State<CbzReaderScreen> {
         allowImplicitScrolling: true,
         itemCount: _count,
         onPageChanged: _onPageChanged,
-        itemBuilder: (BuildContext context, int index) => _CbzPage(
-          key: ValueKey<int>(index),
-          adapter: widget.adapter,
-          page: index + 1,
-          currentPage: _current,
-          onZoomChanged: _onZoomChanged,
+        itemBuilder: (BuildContext context, int index) => RawGestureDetector(
+          // The guard is off while zoomed, so an edge pan of a zoomed page
+          // keeps working. The detector stays in the tree either way, so the
+          // page is never remounted.
+          gestures: _zoomed
+              ? const <Type, GestureRecognizerFactory>{}
+              : <Type, GestureRecognizerFactory>{
+                  _EdgeBandGuard:
+                      GestureRecognizerFactoryWithHandlers<_EdgeBandGuard>(
+                        _EdgeBandGuard.new,
+                        (_EdgeBandGuard guard) {
+                          guard
+                            ..inBand = inBand
+                            ..onStart = (_) {};
+                        },
+                      ),
+                },
+          behavior: HitTestBehavior.translucent,
+          child: _CbzPage(
+            key: ValueKey<int>(index),
+            adapter: widget.adapter,
+            page: index + 1,
+            currentPage: _current,
+            onZoomChanged: _onZoomChanged,
+          ),
         ),
       ),
     );
   }
+}
+
+/// Keeps a drag that starts in a system-gesture band from turning the page.
+///
+/// Under immersiveSticky, Android delivers a completed side-edge system swipe
+/// (Back, or revealing the bars) to the app as a drag too. It sits deeper in
+/// the tree than the pager's own drag recognizer, so it sees each move first
+/// and wins the arena at the same touch slop: the pager's drag is rejected, the
+/// page stays put and nothing flings. It tracks a pointer only when the pointer
+/// goes down in the band, and a tap never reaches its slop, so taps there are
+/// unchanged. With gesture insets of 0 it tracks nothing.
+class _EdgeBandGuard extends HorizontalDragGestureRecognizer {
+  /// Whether a global position is in the left or right band.
+  bool Function(Offset position) inBand = (Offset _) => false;
+
+  @override
+  bool isPointerAllowed(PointerEvent event) =>
+      super.isPointerAllowed(event) && inBand(event.position);
 }
 
 /// One page of the pager: the image fitted to the page area, pinch to zoom,

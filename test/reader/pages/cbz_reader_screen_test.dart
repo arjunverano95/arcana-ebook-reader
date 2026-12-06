@@ -67,14 +67,60 @@ class _Comic {
   List<int?> get pages => emitted.map((ReadingPosition p) => p.page).toList();
 }
 
-Future<void> _pump(WidgetTester tester, _Comic comic) async {
+/// Pumps the renderer. [gestureInsets], when set, is what the system reports
+/// as its gesture bands, as under gesture navigation.
+Future<void> _pump(
+  WidgetTester tester,
+  _Comic comic, {
+  EdgeInsets? gestureInsets,
+}) async {
   await tester.pumpWidget(
     MaterialApp(
       theme: buildTheme(Brightness.light),
-      home: Builder(builder: comic.adapter.buildRenderer),
+      home: Builder(
+        builder: (BuildContext context) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(systemGestureInsets: gestureInsets),
+          child: Builder(builder: comic.adapter.buildRenderer),
+        ),
+      ),
     ),
   );
   await _decode(tester);
+}
+
+/// The gesture bands of the tests: 20 logical pixels on each side of the
+/// 800 x 600 test surface, so x < 20 and x >= 780 are in a band.
+const EdgeInsets _bands = EdgeInsets.symmetric(horizontal: 20);
+
+/// A slow finger drag from [from] by [steps] moves of [step] pixels: the pager
+/// follows the finger. Lifts at the end and runs the page turn out.
+Future<void> _dragSlow(
+  WidgetTester tester,
+  Offset from,
+  double step, {
+  int steps = 50,
+}) async {
+  final TestGesture drag = await tester.startGesture(from);
+  for (var i = 0; i < steps; i++) {
+    await drag.moveBy(Offset(step, 0));
+    await tester.pump(const Duration(milliseconds: 16));
+  }
+  await drag.up();
+  await _turned(tester);
+}
+
+/// A short, fast drag from [from], lifted while still moving, so the pager
+/// would fling.
+Future<void> _dragFast(WidgetTester tester, Offset from, double step) async {
+  final TestGesture drag = await tester.startGesture(from);
+  for (var i = 0; i < 6; i++) {
+    final Duration at = Duration(milliseconds: 5 * (i + 1));
+    await drag.moveBy(Offset(step, 0), timeStamp: at);
+    await tester.pump(const Duration(milliseconds: 5));
+  }
+  await drag.up(timeStamp: const Duration(milliseconds: 30));
+  await _turned(tester);
 }
 
 /// The engine decodes off the fake clock: give it real time, then a frame.
@@ -496,6 +542,154 @@ void main() {
       await tester.tapAt(const Offset(700, 300));
       await tester.pump(const Duration(milliseconds: 400));
       expect(comic.taps.single.x, greaterThan(2 / 3));
+    });
+  });
+
+  group('system-gesture bands', () {
+    testWidgets('a slow drag starting in the left band does not turn', (
+      WidgetTester tester,
+    ) async {
+      final _Comic comic = _Comic();
+      await _pump(tester, comic, gestureInsets: _bands);
+      final TestGesture drag = await tester.startGesture(const Offset(10, 300));
+      for (var i = 0; i < 50; i++) {
+        await drag.moveBy(const Offset(-10, 0));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      // Mid-drag the pager has not moved either.
+      expect(_pager(tester).page, 0);
+      await drag.up();
+      await _turned(tester);
+      expect(_pager(tester).page, 0);
+      expect(comic.pages, [1]);
+    });
+
+    testWidgets('a slow drag starting in the right band does not turn', (
+      WidgetTester tester,
+    ) async {
+      final _Comic comic = _Comic(initial: pdfPosition(2, 5));
+      await _pump(tester, comic, gestureInsets: _bands);
+      await _dragSlow(tester, const Offset(795, 300), -10);
+      expect(_pager(tester).page, 1);
+      await _dragSlow(tester, const Offset(795, 300), 10);
+      expect(_pager(tester).page, 1);
+      expect(comic.pages, [2]);
+    });
+
+    testWidgets('a fast fling starting in a band does not turn', (
+      WidgetTester tester,
+    ) async {
+      final _Comic comic = _Comic(initial: pdfPosition(2, 5));
+      await _pump(tester, comic, gestureInsets: _bands);
+      await _dragFast(tester, const Offset(10, 300), -30);
+      expect(_pager(tester).page, 1);
+      await _dragFast(tester, const Offset(790, 300), 30);
+      expect(_pager(tester).page, 1);
+      await _dragFast(tester, const Offset(790, 300), -30);
+      expect(_pager(tester).page, 1);
+      expect(comic.pages, [2]);
+    });
+
+    testWidgets('the same fling just outside the band turns', (
+      WidgetTester tester,
+    ) async {
+      final _Comic comic = _Comic();
+      await _pump(tester, comic, gestureInsets: _bands);
+      await _dragFast(tester, const Offset(779, 300), -30);
+      expect(_pager(tester).page, 1);
+      expect(comic.pages, [1, 2]);
+    });
+
+    testWidgets('the same drags just outside the band turn forward and back', (
+      WidgetTester tester,
+    ) async {
+      final _Comic comic = _Comic();
+      await _pump(tester, comic, gestureInsets: _bands);
+      // x = 20 is the first pixel outside the left band, x = 779 the last one
+      // outside the right.
+      await _dragSlow(tester, const Offset(20, 300), -10);
+      expect(_pager(tester).page, 1);
+      await _dragSlow(tester, const Offset(779, 300), -10);
+      expect(_pager(tester).page, 2);
+      await _dragSlow(tester, const Offset(20, 300), 10);
+      expect(_pager(tester).page, 1);
+      await _dragSlow(tester, const Offset(779, 300), 10);
+      expect(_pager(tester).page, 0);
+      expect(comic.pages, [1, 2, 3, 2, 1]);
+    });
+
+    testWidgets('with insets of 0 a drag from the very edge turns', (
+      WidgetTester tester,
+    ) async {
+      final _Comic comic = _Comic();
+      await _pump(tester, comic, gestureInsets: EdgeInsets.zero);
+      await _dragSlow(tester, const Offset(2, 300), -10);
+      expect(_pager(tester).page, 1);
+      await _dragSlow(tester, const Offset(798, 300), 10);
+      expect(_pager(tester).page, 0);
+      expect(comic.pages, [1, 2, 1]);
+    });
+
+    testWidgets('a single tap in the band still reaches the adapter', (
+      WidgetTester tester,
+    ) async {
+      final _Comic comic = _Comic();
+      await _pump(tester, comic, gestureInsets: _bands);
+      await tester.tapAt(const Offset(10, 300));
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.tapAt(const Offset(795, 300));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(comic.taps, hasLength(2));
+      expect(comic.taps.first.x, closeTo(10 / 800, 1e-9));
+      expect(comic.taps.last.x, closeTo(795 / 800, 1e-9));
+      expect(_pager(tester).page, 0);
+    });
+
+    testWidgets('a double tap in the band still zooms', (
+      WidgetTester tester,
+    ) async {
+      final _Comic comic = _Comic();
+      await _pump(tester, comic, gestureInsets: _bands);
+      final TransformationController t = _transform(tester, 0);
+      await _doubleTap(tester, const Offset(10, 300));
+      expect(t.value.getMaxScaleOnAxis(), closeTo(2.5, 1e-6));
+      expect(comic.taps, isEmpty);
+    });
+
+    testWidgets('while zoomed a drag from the band pans and does not turn', (
+      WidgetTester tester,
+    ) async {
+      final _Comic comic = _Comic();
+      await _pump(tester, comic, gestureInsets: _bands);
+      final TransformationController t = _transform(tester, 0);
+      t.value = Matrix4.diagonal3Values(2, 2, 1);
+      await tester.pump();
+      expect(_pageView(tester).physics, isA<NeverScrollableScrollPhysics>());
+
+      // Small moves, so the guard would reach its slop first if it were on.
+      final TestGesture drag = await tester.startGesture(const Offset(10, 300));
+      for (var i = 0; i < 20; i++) {
+        await drag.moveBy(const Offset(-10, 0));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await drag.up();
+      await _turned(tester);
+      expect(_pager(tester).page, 0);
+      expect(comic.pages, [1]);
+      expect(t.value.getTranslation().x, lessThan(0));
+    });
+
+    testWidgets('the guard is live: a changed inset moves the band', (
+      WidgetTester tester,
+    ) async {
+      final _Comic comic = _Comic();
+      await _pump(tester, comic, gestureInsets: _bands);
+      await _dragSlow(tester, const Offset(790, 300), -10);
+      expect(_pager(tester).page, 0);
+
+      await _pump(tester, comic, gestureInsets: EdgeInsets.zero);
+      await _dragSlow(tester, const Offset(790, 300), -10);
+      expect(_pager(tester).page, 1);
     });
   });
 

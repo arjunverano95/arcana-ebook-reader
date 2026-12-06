@@ -408,11 +408,35 @@ void main() {
     testWidgets('calls the import seam', (WidgetTester tester) async {
       final _Rig rig = await _open(tester, books: _readBooks());
 
-      expect(find.text('Import'), findsOneWidget);
+      expect(find.byTooltip('Import'), findsOneWidget);
       await tester.tap(find.byType(FloatingActionButton));
       await tester.pump();
 
       expect(rig.spy.imports, 1);
+    });
+
+    testWidgets('is an icon-only circle named Import', (
+      WidgetTester tester,
+    ) async {
+      await _open(tester, books: _readBooks());
+
+      final FloatingActionButton fab = tester.widget<FloatingActionButton>(
+        find.byType(FloatingActionButton),
+      );
+      expect(fab.shape, isA<CircleBorder>());
+      expect(
+        find.descendant(
+          of: find.byType(FloatingActionButton),
+          matching: find.byType(Text),
+        ),
+        findsNothing,
+      );
+      expect(fab.tooltip, 'Import');
+      expect(find.byTooltip('Import'), findsOneWidget);
+      expect(
+        tester.getSize(find.byType(FloatingActionButton)),
+        const Size(56, 56),
+      );
     });
 
     testWidgets('the last card clears it', (WidgetTester tester) async {
@@ -486,7 +510,6 @@ void main() {
       expect(sizes['Frank Herbert'], greaterThanOrEqualTo(14));
       expect(sizes['42%'], greaterThanOrEqualTo(14));
       expect(sizes['Resume'], greaterThanOrEqualTo(14));
-      expect(sizes['Import'], greaterThanOrEqualTo(14));
     });
 
     testWidgets('the empty and error states read 16 dp headings', (

@@ -121,13 +121,14 @@ class Home extends StatelessWidget {
       floatingActionButton: Observer(
         builder: (BuildContext context) {
           if (store.books.isEmpty) return const SizedBox.shrink();
-          return FloatingActionButton.extended(
+          return FloatingActionButton(
             // Home and the Library can share a route, and two default hero
             // tags in one route crash a push.
             heroTag: null,
             onPressed: _import,
-            icon: const Icon(Icons.add),
-            label: const Text('Import'),
+            tooltip: 'Import',
+            shape: const CircleBorder(),
+            child: const Icon(Icons.add),
           );
         },
       ),

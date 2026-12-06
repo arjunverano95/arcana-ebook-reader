@@ -23,9 +23,9 @@ ThemeData _buildPageTheme(ReaderThemeKind kind) {
       ? Brightness.dark
       : Brightness.light;
   final ThemeData base = buildTheme(brightness);
-  final ReaderPalette palette = base
-      .extension<ReaderPalettes>()!
-      .paletteFor(kind);
+  final ReaderPalette palette = base.extension<ReaderPalettes>()!.paletteFor(
+    kind,
+  );
   Color blend(double t) => Color.lerp(palette.page, palette.text, t)!;
 
   final ColorScheme scheme = base.colorScheme.copyWith(
@@ -129,9 +129,8 @@ class _ReadingSettingsSheetState extends State<ReadingSettingsSheet> {
       if (controls.contains(ReaderControl.theme))
         _ThemeRow(
           selected: _settings.theme,
-          onPicked: (ReaderThemeKind kind) => _update(
-            _settings.copyWith(theme: kind, themeFollowsApp: false),
-          ),
+          onPicked: (ReaderThemeKind kind) =>
+              _update(_settings.copyWith(theme: kind, themeFollowsApp: false)),
         ),
       if (controls.contains(ReaderControl.lineHeight))
         _SegmentedRow<double>(
@@ -258,9 +257,9 @@ class _FontSizeRow extends StatelessWidget {
     final ThemeData theme = Theme.of(context);
     final Spacing space = context.space;
     const List<int> sizes = ReadingSettings.fontSizes;
-    final int index = sizes.indexOf(ReadingSettings.nearestFontSize(
-      fontSize.toDouble(),
-    ));
+    final int index = sizes.indexOf(
+      ReadingSettings.nearestFontSize(fontSize.toDouble()),
+    );
     final ButtonStyle buttonStyle = IconButton.styleFrom(
       fixedSize: const Size.square(48),
       minimumSize: const Size.square(48),
@@ -324,12 +323,11 @@ class _ThemeRow extends StatelessWidget {
   final ReaderThemeKind selected;
   final ValueChanged<ReaderThemeKind> onPicked;
 
-  static const Map<ReaderThemeKind, String> _names =
-      <ReaderThemeKind, String>{
-        ReaderThemeKind.light: 'Light',
-        ReaderThemeKind.sepia: 'Sepia',
-        ReaderThemeKind.dark: 'Dark',
-      };
+  static const Map<ReaderThemeKind, String> _names = <ReaderThemeKind, String>{
+    ReaderThemeKind.light: 'Light',
+    ReaderThemeKind.sepia: 'Sepia',
+    ReaderThemeKind.dark: 'Dark',
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -341,7 +339,8 @@ class _ThemeRow extends StatelessWidget {
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            for (final ReaderThemeKind kind in ReaderThemeKind.values) ...<Widget>[
+            for (final ReaderThemeKind kind
+                in ReaderThemeKind.values) ...<Widget>[
               if (kind != ReaderThemeKind.values.first)
                 SizedBox(width: space.xs),
               Expanded(
@@ -379,9 +378,9 @@ class _Swatch extends StatelessWidget {
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final Spacing space = context.space;
-    final ReaderPalette palette = theme
-        .extension<ReaderPalettes>()!
-        .paletteFor(kind);
+    final ReaderPalette palette = theme.extension<ReaderPalettes>()!.paletteFor(
+      kind,
+    );
 
     return Semantics(
       button: true,
@@ -421,11 +420,7 @@ class _Swatch extends StatelessWidget {
                           ),
                           if (selected) ...<Widget>[
                             SizedBox(width: space.xxs),
-                            Icon(
-                              Icons.check,
-                              size: 20,
-                              color: palette.text,
-                            ),
+                            Icon(Icons.check, size: 20, color: palette.text),
                           ],
                         ],
                       ),

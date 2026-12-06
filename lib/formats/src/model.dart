@@ -58,15 +58,15 @@ class BookMetadata {
   });
 
   BookMetadata withCover(Uint8List? bytes, String? mediaType) => BookMetadata(
-        title: title,
-        authors: authors,
-        language: language,
-        publisher: publisher,
-        description: description,
-        cover: bytes,
-        coverMediaType: mediaType,
-        pageCount: pageCount,
-      );
+    title: title,
+    authors: authors,
+    language: language,
+    publisher: publisher,
+    description: description,
+    cover: bytes,
+    coverMediaType: mediaType,
+    pageCount: pageCount,
+  );
 
   @override
   String toString() =>
@@ -112,7 +112,8 @@ class ImportResult {
   });
 
   @override
-  String toString() => 'ImportResult(${format.name} via $detectedBy, $metadata, sha256 ${sha256.substring(0, 12)}…, '
+  String toString() =>
+      'ImportResult(${format.name} via $detectedBy, $metadata, sha256 ${sha256.substring(0, 12)}…, '
       '${converted ? 'converted to' : 'reads'} $readablePath${warnings.isEmpty ? '' : ', warnings: $warnings'})';
 }
 

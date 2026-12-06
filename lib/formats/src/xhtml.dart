@@ -9,7 +9,10 @@ final _idUnsafe = RegExp(r'[^A-Za-z0-9_.\-]');
 /// result that does not start with a letter or `_` gets a `_` in front. Use
 /// it on both sides (the `id=` and every `#fragment`) so links still land.
 String safeXmlId(String id) {
-  final s = id.replaceAllMapped(_idUnsafe, (m) => '_${m.group(0)!.codeUnitAt(0).toRadixString(16).padLeft(4, '0')}');
+  final s = id.replaceAllMapped(
+    _idUnsafe,
+    (m) => '_${m.group(0)!.codeUnitAt(0).toRadixString(16).padLeft(4, '0')}',
+  );
   return s.isNotEmpty && RegExp('[A-Za-z_]').hasMatch(s[0]) ? s : '_$s';
 }
 
@@ -20,7 +23,12 @@ String esc(String s, {bool attr = true}) {
   var clean = true;
   for (var i = 0; i < s.length; i++) {
     final c = s.codeUnitAt(i);
-    if (c == 0x26 || c == 0x3C || c == 0x3E || (attr && c == 0x22) || c < 0x20 || c >= 0xD800) {
+    if (c == 0x26 ||
+        c == 0x3C ||
+        c == 0x3E ||
+        (attr && c == 0x22) ||
+        c < 0x20 ||
+        c >= 0xD800) {
       clean = false;
       break;
     }
@@ -87,9 +95,16 @@ String? cleanLanguage(String? lang) {
 }
 
 /// One XHTML content document. [css] are hrefs relative to the document.
-String xhtmlPage(String title, String body, {String lang = 'und', List<String> css = const []}) {
+String xhtmlPage(
+  String title,
+  String body, {
+  String lang = 'und',
+  List<String> css = const [],
+}) {
   final t = title.trim().isEmpty ? 'Untitled' : title.trim();
-  final links = css.map((h) => '<link rel="stylesheet" type="text/css" href="${esc(h)}"/>\n').join();
+  final links = css
+      .map((h) => '<link rel="stylesheet" type="text/css" href="${esc(h)}"/>\n')
+      .join();
   return '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE html>\n'
       '<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="$lang" lang="$lang">\n'
       '<head>\n<title>${esc(t)}</title>\n$links</head>\n<body>\n$body\n</body>\n</html>\n';
@@ -99,20 +114,118 @@ String xhtmlPage(String title, String body, {String lang = 'und', List<String> c
 
 const _void = {'br', 'hr', 'img', 'wbr', 'col'};
 const _drop = {
-  'script', 'style', 'iframe', 'object', 'embed', 'form', 'input', 'button', 'select', 'textarea', 'head', 'title',
-  'meta', 'link', 'base', 'noscript', 'svg', 'math', 'audio', 'video', 'canvas', 'frame', 'frameset', 'applet',
-  'param', 'source', 'track', 'template', 'area', 'map',
+  'script',
+  'style',
+  'iframe',
+  'object',
+  'embed',
+  'form',
+  'input',
+  'button',
+  'select',
+  'textarea',
+  'head',
+  'title',
+  'meta',
+  'link',
+  'base',
+  'noscript',
+  'svg',
+  'math',
+  'audio',
+  'video',
+  'canvas',
+  'frame',
+  'frameset',
+  'applet',
+  'param',
+  'source',
+  'track',
+  'template',
+  'area',
+  'map',
 };
 const _rename = {
-  'strike': 's', 'tt': 'code', 'big': 'span', 'acronym': 'abbr', 'listing': 'pre', 'xmp': 'pre',
-  'plaintext': 'pre', 'dir': 'ul', 'menu': 'ul', 'center': 'div',
+  'strike': 's',
+  'tt': 'code',
+  'big': 'span',
+  'acronym': 'abbr',
+  'listing': 'pre',
+  'xmp': 'pre',
+  'plaintext': 'pre',
+  'dir': 'ul',
+  'menu': 'ul',
+  'center': 'div',
 };
 const _allowed = {
-  'a', 'abbr', 'address', 'article', 'aside', 'b', 'bdi', 'bdo', 'blockquote', 'br', 'caption', 'cite', 'code',
-  'col', 'colgroup', 'dd', 'del', 'dfn', 'div', 'dl', 'dt', 'em', 'figcaption', 'figure', 'footer', 'h1', 'h2',
-  'h3', 'h4', 'h5', 'h6', 'header', 'hr', 'i', 'img', 'ins', 'kbd', 'li', 'main', 'mark', 'nav', 'ol', 'p', 'pre',
-  'q', 'rp', 'rt', 'ruby', 's', 'samp', 'section', 'small', 'span', 'strong', 'sub', 'sup', 'table', 'tbody',
-  'td', 'tfoot', 'th', 'thead', 'time', 'tr', 'u', 'ul', 'var', 'wbr',
+  'a',
+  'abbr',
+  'address',
+  'article',
+  'aside',
+  'b',
+  'bdi',
+  'bdo',
+  'blockquote',
+  'br',
+  'caption',
+  'cite',
+  'code',
+  'col',
+  'colgroup',
+  'dd',
+  'del',
+  'dfn',
+  'div',
+  'dl',
+  'dt',
+  'em',
+  'figcaption',
+  'figure',
+  'footer',
+  'h1',
+  'h2',
+  'h3',
+  'h4',
+  'h5',
+  'h6',
+  'header',
+  'hr',
+  'i',
+  'img',
+  'ins',
+  'kbd',
+  'li',
+  'main',
+  'mark',
+  'nav',
+  'ol',
+  'p',
+  'pre',
+  'q',
+  'rp',
+  'rt',
+  'ruby',
+  's',
+  'samp',
+  'section',
+  'small',
+  'span',
+  'strong',
+  'sub',
+  'sup',
+  'table',
+  'tbody',
+  'td',
+  'tfoot',
+  'th',
+  'thead',
+  'time',
+  'tr',
+  'u',
+  'ul',
+  'var',
+  'wbr',
 };
 const _global = {'id', 'class', 'title', 'lang', 'dir', 'style'};
 const _perElement = {
@@ -127,7 +240,20 @@ const _perElement = {
   'blockquote': {'cite'},
   'time': {'datetime'},
 };
-const _blockAlign = {'p', 'div', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'td', 'th', 'blockquote', 'li'};
+const _blockAlign = {
+  'p',
+  'div',
+  'h1',
+  'h2',
+  'h3',
+  'h4',
+  'h5',
+  'h6',
+  'td',
+  'th',
+  'blockquote',
+  'li',
+};
 final _length = RegExp(r'^-?\d+(\.\d+)?(em|ex|pt|px|%)?$');
 final _digits = RegExp(r'^\d+$');
 
@@ -154,7 +280,8 @@ String htmlToXhtmlBody(String html, {Set<String>? ids}) {
     final src = (n.localName ?? 'span').toLowerCase();
     if (_drop.contains(src)) return;
     final tag = _rename[src] ?? src;
-    if (!_allowed.contains(tag) || n.namespaceUri != 'http://www.w3.org/1999/xhtml') {
+    if (!_allowed.contains(tag) ||
+        n.namespaceUri != 'http://www.w3.org/1999/xhtml') {
       n.nodes.forEach(walk); // mbp:nu, font, blink, …: keep the content
       return;
     }
@@ -166,12 +293,19 @@ String htmlToXhtmlBody(String html, {Set<String>? ids}) {
       final name = k.toString().toLowerCase();
       final value = v.trim();
       if (name == 'align' && _blockAlign.contains(tag)) {
-        if (const {'left', 'right', 'center', 'justify'}.contains(value.toLowerCase())) {
+        if (const {
+          'left',
+          'right',
+          'center',
+          'justify',
+        }.contains(value.toLowerCase())) {
           style.add('text-align: ${value.toLowerCase()}');
         }
         return;
       }
-      if (tag != 'img' && (name == 'width' || name == 'height') && _length.hasMatch(value)) {
+      if (tag != 'img' &&
+          (name == 'width' || name == 'height') &&
+          _length.hasMatch(value)) {
         // MOBI7: <p width="2em"> is a first-line indent, height a top margin.
         final css = _digits.hasMatch(value) ? '${value}px' : value;
         style.add(name == 'width' ? 'text-indent: $css' : 'margin-top: $css');
@@ -182,11 +316,20 @@ String htmlToXhtmlBody(String html, {Set<String>? ids}) {
         return;
       }
       if (!_global.contains(name) && !allowed.contains(name)) return;
-      if ((name == 'width' || name == 'height' || name == 'colspan' || name == 'rowspan' || name == 'span' || name == 'start') &&
+      if ((name == 'width' ||
+              name == 'height' ||
+              name == 'colspan' ||
+              name == 'rowspan' ||
+              name == 'span' ||
+              name == 'start') &&
           !_digits.hasMatch(value)) {
         return;
       }
-      if ((name == 'href' || name == 'src' || name == 'cite') && RegExp(r'^\s*(javascript|vbscript):', caseSensitive: false).hasMatch(value)) {
+      if ((name == 'href' || name == 'src' || name == 'cite') &&
+          RegExp(
+            r'^\s*(javascript|vbscript):',
+            caseSensitive: false,
+          ).hasMatch(value)) {
         return;
       }
       if (name == 'style') {

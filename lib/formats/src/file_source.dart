@@ -18,7 +18,10 @@ class FileSource {
       final raf = f.openSync();
       return FileSource._(raf, raf.lengthSync(), f.path);
     } on FileSystemException catch (e) {
-      throw ImportException(ImportErrorKind.io, 'cannot open ${f.path}: ${e.message}');
+      throw ImportException(
+        ImportErrorKind.io,
+        'cannot open ${f.path}: ${e.message}',
+      );
     }
   }
 
@@ -26,7 +29,9 @@ class FileSource {
   /// the file was cut short, so this throws `truncated`.
   Uint8List read(int offset, int n, {String what = 'file'}) {
     if (offset < 0 || n < 0 || offset + n > length) {
-      truncated('$what needs bytes $offset..${offset + n}, but the file has only $length');
+      truncated(
+        '$what needs bytes $offset..${offset + n}, but the file has only $length',
+      );
     }
     final out = _readRaw(offset, n);
     if (out.length != n) truncated('$what: short read at $offset');
@@ -44,7 +49,10 @@ class FileSource {
       _raf.setPositionSync(offset);
       return _raf.readSync(n);
     } on FileSystemException catch (e) {
-      throw ImportException(ImportErrorKind.io, 'cannot read $path: ${e.message}');
+      throw ImportException(
+        ImportErrorKind.io,
+        'cannot read $path: ${e.message}',
+      );
     }
   }
 

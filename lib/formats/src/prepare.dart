@@ -31,23 +31,42 @@ const maxVerifyBytes = 4 << 30;
 /// [encoding] is a codec label (a `TextCodec.name` such as 'windows-1251'). It
 /// skips the guess for a TXT or PalmDOC book and is ignored by every other
 /// format. A label with no codec throws [ArgumentError].
-Future<ImportResult> prepareImport(File src, {required Directory outDir, String? encoding}) =>
-    Isolate.run(() => prepareImportSync(src, outDir: outDir, encoding: encoding), debugName: 'arcana-import');
+Future<ImportResult> prepareImport(
+  File src, {
+  required Directory outDir,
+  String? encoding,
+}) => Isolate.run(
+  () => prepareImportSync(src, outDir: outDir, encoding: encoding),
+  debugName: 'arcana-import',
+);
 
 /// [prepareImport] on the calling isolate. All I/O is synchronous: call it
 /// from a background isolate, never the UI isolate. [encoding] is as for
 /// [prepareImport]; it is checked before any file is touched.
-ImportResult prepareImportSync(File src, {required Directory outDir, String? encoding}) {
+ImportResult prepareImportSync(
+  File src, {
+  required Directory outDir,
+  String? encoding,
+}) {
   TextCodec? codec;
   if (encoding != null) {
     codec = codecForLabel(encoding);
-    if (codec == null) throw ArgumentError.value(encoding, 'encoding', 'no codec for this label');
+    if (codec == null)
+      throw ArgumentError.value(
+        encoding,
+        'encoding',
+        'no codec for this label',
+      );
   }
   String? detected;
   return _typed(() => detected, () {
     final fs = FileSource.open(src);
     try {
-      if (fs.length == 0) throw const ImportException(ImportErrorKind.empty, 'the file is empty (0 bytes)');
+      if (fs.length == 0)
+        throw const ImportException(
+          ImportErrorKind.empty,
+          'the file is empty (0 bytes)',
+        );
       final hash = sha256Hex(fs);
       final d = sniff(fs);
       detected = d.format.name;
@@ -55,8 +74,17 @@ ImportResult prepareImportSync(File src, {required Directory outDir, String? enc
       ensureFormatEnabled(entry);
       final title = titleFromFileName(src.path);
       final warnings = <String>[];
-      if (entry.converts) return _convert(entry, d, fs, hash, outDir, title, warnings, codec);
-      final r = entry.handler(FormatInput(detection: d, source: fs, fallbackTitle: title, warnings: warnings, encoding: codec));
+      if (entry.converts)
+        return _convert(entry, d, fs, hash, outDir, title, warnings, codec);
+      final r = entry.handler(
+        FormatInput(
+          detection: d,
+          source: fs,
+          fallbackTitle: title,
+          warnings: warnings,
+          encoding: codec,
+        ),
+      );
       return ImportResult(
         format: d.format,
         detectedBy: d.why,
@@ -74,16 +102,39 @@ ImportResult prepareImportSync(File src, {required Directory outDir, String? enc
   });
 }
 
-ImportResult _convert(FormatEntry entry, Detection d, FileSource fs, String hash, Directory outDir, String title, List<String> warnings, TextCodec? encoding) {
+ImportResult _convert(
+  FormatEntry entry,
+  Detection d,
+  FileSource fs,
+  String hash,
+  Directory outDir,
+  String title,
+  List<String> warnings,
+  TextCodec? encoding,
+) {
   try {
     outDir.createSync(recursive: true);
   } on FileSystemException catch (e) {
-    throw ImportException(ImportErrorKind.io, 'cannot create ${outDir.path}: ${e.message}');
+    throw ImportException(
+      ImportErrorKind.io,
+      'cannot create ${outDir.path}: ${e.message}',
+    );
   }
-  final w = EpubWriter.create(convertedPathFor(hash, converterVersion, booksDir: outDir.path));
+  final w = EpubWriter.create(
+    convertedPathFor(hash, converterVersion, booksDir: outDir.path),
+  );
   var ok = false;
   try {
-    final r = entry.handler(FormatInput(detection: d, source: fs, fallbackTitle: title, warnings: warnings, writer: w, encoding: encoding));
+    final r = entry.handler(
+      FormatInput(
+        detection: d,
+        source: fs,
+        fallbackTitle: title,
+        warnings: warnings,
+        writer: w,
+        encoding: encoding,
+      ),
+    );
     final path = w.finish(meta: r.meta, identifier: hash, toc: r.toc);
     ok = true;
     return ImportResult(
@@ -109,13 +160,15 @@ void verifyZip(ZipReader zip) {
   for (final e in zip.entries) {
     if (e.isDirectory) continue;
     total += e.size;
-    if (total > maxVerifyBytes) tooLarge('archive inflates to over ${maxVerifyBytes >> 30} GB');
+    if (total > maxVerifyBytes)
+      tooLarge('archive inflates to over ${maxVerifyBytes >> 30} GB');
     for (final _ in zip.chunks(e, maxBytes: maxVerifyBytes)) {}
   }
 }
 
 /// Identifies [src] by content without importing it.
-Future<({BookFormat format, String why})> detectFormat(File src) => Isolate.run(() {
+Future<({BookFormat format, String why})> detectFormat(File src) =>
+    Isolate.run(() {
       String? detected;
       return _typed(() => detected, () {
         final fs = FileSource.open(src);
@@ -133,7 +186,20 @@ Future<({BookFormat format, String why})> detectFormat(File src) => Isolate.run(
 String titleFromFileName(String path) {
   var name = path.split(RegExp(r'[\\/]')).last;
   final lower = name.toLowerCase();
-  for (final ext in const ['.fb2.zip', '.epub', '.fb2', '.txt', '.mobi', '.azw3', '.azw', '.prc', '.pdb', '.pdf', '.cbz', '.zip']) {
+  for (final ext in const [
+    '.fb2.zip',
+    '.epub',
+    '.fb2',
+    '.txt',
+    '.mobi',
+    '.azw3',
+    '.azw',
+    '.prc',
+    '.pdb',
+    '.pdf',
+    '.cbz',
+    '.zip',
+  ]) {
     if (lower.endsWith(ext) && lower.length > ext.length) {
       name = name.substring(0, name.length - ext.length);
       break;
@@ -153,14 +219,34 @@ T _typed<T>(String? Function() detected, T Function() f) {
     if (e.detected != null || detected() == null) rethrow;
     throw ImportException(e.kind, e.message, detected: detected());
   } on FileSystemException catch (e) {
-    throw ImportException(ImportErrorKind.io, '${e.message} (${e.path})', detected: detected());
+    throw ImportException(
+      ImportErrorKind.io,
+      '${e.message} (${e.path})',
+      detected: detected(),
+    );
   } on XmlException catch (e) {
-    throw ImportException(ImportErrorKind.corrupt, 'not well-formed XML: ${e.message}', detected: detected());
+    throw ImportException(
+      ImportErrorKind.corrupt,
+      'not well-formed XML: ${e.message}',
+      detected: detected(),
+    );
   } on FormatException catch (e) {
-    throw ImportException(ImportErrorKind.corrupt, 'unexpected FormatException: ${e.message}', detected: detected());
+    throw ImportException(
+      ImportErrorKind.corrupt,
+      'unexpected FormatException: ${e.message}',
+      detected: detected(),
+    );
   } on OutOfMemoryError {
-    throw ImportException(ImportErrorKind.tooLarge, 'ran out of memory', detected: detected());
+    throw ImportException(
+      ImportErrorKind.tooLarge,
+      'ran out of memory',
+      detected: detected(),
+    );
   } on Error catch (e) {
-    throw ImportException(ImportErrorKind.corrupt, 'unexpected ${e.runtimeType}: $e', detected: detected());
+    throw ImportException(
+      ImportErrorKind.corrupt,
+      'unexpected ${e.runtimeType}: $e',
+      detected: detected(),
+    );
   }
 }

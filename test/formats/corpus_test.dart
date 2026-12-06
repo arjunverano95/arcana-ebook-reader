@@ -43,7 +43,11 @@ const _perFile = <String, Object>{
 void main() {
   final corpus = corpusRoot;
   if (corpus == null || corpus.isEmpty) {
-    test('corpus', () {}, skip: 'ARCANA_CORPUS is not set; set it to the katara corpus folder to run the corpus tests');
+    test(
+      'corpus',
+      () {},
+      skip: 'ARCANA_CORPUS is not set; set it to the katara corpus folder to run the corpus tests',
+    );
     return;
   }
   final root = Directory(corpus);
@@ -51,15 +55,23 @@ void main() {
     test('corpus', () => fail('ARCANA_CORPUS=$corpus is not a folder'));
     return;
   }
-  final files = root
-      .listSync(recursive: true)
-      .whereType<File>()
-      .where((f) => !f.path.contains('${sep}libmobi$sep') && !f.path.endsWith('.md'))
-      .toList()
-    ..sort((a, b) => a.path.compareTo(b.path));
+  final files =
+      root
+          .listSync(recursive: true)
+          .whereType<File>()
+          .where(
+            (f) =>
+                !f.path.contains('${sep}libmobi$sep') &&
+                !f.path.endsWith('.md'),
+          )
+          .toList()
+        ..sort((a, b) => a.path.compareTo(b.path));
   for (final f in files) {
     final rel = f.path.substring(root.path.length + 1).replaceAll(sep, '/');
-    final want = _perFile[rel] ?? _expect[rel.split('/').first] ?? (rel.startsWith('derived/') ? BookFormat.txt : null);
+    final want =
+        _perFile[rel] ??
+        _expect[rel.split('/').first] ??
+        (rel.startsWith('derived/') ? BookFormat.txt : null);
     test('$rel -> ${want is Enum ? want.name : '?'}', () async {
       expect(want, isNotNull, reason: 'add $rel to the expectations');
       if (want is ImportErrorKind) {
@@ -75,9 +87,15 @@ void main() {
         // AC2: a valid EPUB (every manifest item present, no kindle: URI),
         // detected as an EPUB, and the same bytes when converted twice.
         expectValidEpub(r.readablePath);
-        expect((await detectFormat(File(r.readablePath))).format, BookFormat.epub);
+        expect(
+          (await detectFormat(File(r.readablePath))).format,
+          BookFormat.epub,
+        );
         final again = imp(f, out: 'corpus-again');
-        expect(File(again.readablePath).readAsBytesSync(), File(r.readablePath).readAsBytesSync());
+        expect(
+          File(again.readablePath).readAsBytesSync(),
+          File(r.readablePath).readAsBytesSync(),
+        );
       }
     }, timeout: const Timeout(Duration(minutes: 2)));
   }

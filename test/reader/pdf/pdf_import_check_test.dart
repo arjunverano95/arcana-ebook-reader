@@ -1,7 +1,8 @@
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:arcana_ebook_reader/formats/formats.dart' show ImportErrorKind, ImportException;
+import 'package:arcana_ebook_reader/formats/formats.dart'
+    show ImportErrorKind, ImportException;
 import 'package:arcana_ebook_reader/reader/pdf/pdf_import_check.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pdfrx/pdfrx.dart' show PdfException, PdfPasswordException;
@@ -51,7 +52,13 @@ Future<ImportException> _refused(PdfProbeOpener open) async {
 void main() {
   group('a PDF that needs a user password', () {
     test('is refused as protected', () async {
-      final e = await _refused(_throws(const PdfPasswordException('No password supplied by PasswordProvider.')));
+      final e = await _refused(
+        _throws(
+          const PdfPasswordException(
+            'No password supplied by PasswordProvider.',
+          ),
+        ),
+      );
       expect(e.kind, ImportErrorKind.drmProtected);
       expect(e.detected, 'pdf');
       expect(e.message, contains('password'));
@@ -77,7 +84,14 @@ void main() {
 
   group('a PDF pdfrx cannot open', () {
     test('a PdfException is corrupt', () async {
-      final e = await _refused(_throws(const PdfException('Failed to load PDF document (FPDF_ERR_FORMAT).', 3)));
+      final e = await _refused(
+        _throws(
+          const PdfException(
+            'Failed to load PDF document (FPDF_ERR_FORMAT).',
+            3,
+          ),
+        ),
+      );
       expect(e.kind, ImportErrorKind.corrupt);
       expect(e.detected, 'pdf');
       expect(e.message, contains('FPDF_ERR_FORMAT'));
@@ -114,7 +128,10 @@ void main() {
     });
 
     test('a render that returns empty bytes leaves no cover', () async {
-      final result = await checkPdfImport(_file, open: _opens(FakeProbe(png: Uint8List(0))));
+      final result = await checkPdfImport(
+        _file,
+        open: _opens(FakeProbe(png: Uint8List(0))),
+      );
       expect(result.cover, isNull);
       expect(result.coverMediaType, isNull);
     });

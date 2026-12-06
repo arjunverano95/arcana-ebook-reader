@@ -19,18 +19,39 @@ class MobiHeader {
   final int compression, textLength, textRecordCount, encryption;
   final int headerLength, mobiType, encoding, version;
   final String fullName;
-  final int locale, firstResource, huffRecord, huffCount, exthFlags, trailingFlags;
+  final int locale,
+      firstResource,
+      huffRecord,
+      huffCount,
+      exthFlags,
+      trailingFlags;
   final int ncxIndex, fdst, fragIndex, skelIndex, guideIndex;
   final Map<int, List<Uint8List>> exth;
   final TextCodec codec;
 
   MobiHeader._({
-    required this.recordBase, required this.compression, required this.textLength,
-    required this.textRecordCount, required this.encryption, required this.headerLength,
-    required this.mobiType, required this.encoding, required this.version, required this.fullName,
-    required this.locale, required this.firstResource, required this.huffRecord, required this.huffCount,
-    required this.exthFlags, required this.trailingFlags, required this.ncxIndex, required this.fdst,
-    required this.fragIndex, required this.skelIndex, required this.guideIndex, required this.exth,
+    required this.recordBase,
+    required this.compression,
+    required this.textLength,
+    required this.textRecordCount,
+    required this.encryption,
+    required this.headerLength,
+    required this.mobiType,
+    required this.encoding,
+    required this.version,
+    required this.fullName,
+    required this.locale,
+    required this.firstResource,
+    required this.huffRecord,
+    required this.huffCount,
+    required this.exthFlags,
+    required this.trailingFlags,
+    required this.ncxIndex,
+    required this.fdst,
+    required this.fragIndex,
+    required this.skelIndex,
+    required this.guideIndex,
+    required this.exth,
     required this.codec,
   });
 
@@ -38,7 +59,8 @@ class MobiHeader {
     final r = Bin(rec, 'MOBI header (record $base)');
     if (r.asciiOr(16, 4) != 'MOBI') corrupt('record $base has no MOBI header');
     final headerLength = r.u32(20);
-    if (headerLength < 0x18 || 16 + headerLength > rec.length) corrupt('MOBI header length $headerLength does not fit record $base');
+    if (headerLength < 0x18 || 16 + headerLength > rec.length)
+      corrupt('MOBI header length $headerLength does not fit record $base');
     final encoding = r.u32(28);
     final codec = codecForCodePage(encoding);
     final exth = <int, List<Uint8List>>{};
@@ -50,7 +72,8 @@ class MobiHeader {
         var p = e + 12;
         for (var i = 0; i < count && p + 8 <= rec.length; i++) {
           final type = r.u32(p), len = r.u32(p + 4);
-          if (len < 8 || p + len > rec.length) break; // a damaged EXTH ends the list; the book still opens
+          if (len < 8 || p + len > rec.length)
+            break; // a damaged EXTH ends the list; the book still opens
           exth.putIfAbsent(type, () => []).add(r.view(p + 8, len - 8));
           p += len;
         }
@@ -58,16 +81,32 @@ class MobiHeader {
     }
     var fullName = '';
     final nameOff = r.u32Or(84, 0), nameLen = r.u32Or(88, 0);
-    if (nameLen > 0 && nameOff + nameLen <= rec.length) fullName = codec.decodeAll(r.view(nameOff, nameLen)).trim();
+    if (nameLen > 0 && nameOff + nameLen <= rec.length)
+      fullName = codec.decodeAll(r.view(nameOff, nameLen)).trim();
     return MobiHeader._(
       recordBase: base,
-      compression: r.u16(0), textLength: r.u32(4), textRecordCount: r.u16(8), encryption: r.u16(12),
-      headerLength: headerLength, mobiType: r.u32(24), encoding: encoding, version: r.u32Or(36, 0),
-      fullName: fullName, locale: r.u32Or(92, 0), firstResource: r.u32Or(108), huffRecord: r.u32Or(112),
-      huffCount: r.u32Or(116), exthFlags: exthFlags,
+      compression: r.u16(0),
+      textLength: r.u32(4),
+      textRecordCount: r.u16(8),
+      encryption: r.u16(12),
+      headerLength: headerLength,
+      mobiType: r.u32(24),
+      encoding: encoding,
+      version: r.u32Or(36, 0),
+      fullName: fullName,
+      locale: r.u32Or(92, 0),
+      firstResource: r.u32Or(108),
+      huffRecord: r.u32Or(112),
+      huffCount: r.u32Or(116),
+      exthFlags: exthFlags,
       trailingFlags: headerLength >= 0xE4 ? r.u16(0xF2) : 0,
-      ncxIndex: r.u32Or(244), fdst: r.u32Or(192), fragIndex: r.u32Or(248), skelIndex: r.u32Or(252),
-      guideIndex: r.u32Or(260), exth: exth, codec: codec,
+      ncxIndex: r.u32Or(244),
+      fdst: r.u32Or(192),
+      fragIndex: r.u32Or(248),
+      skelIndex: r.u32Or(252),
+      guideIndex: r.u32Or(260),
+      exth: exth,
+      codec: codec,
     );
   }
 
@@ -79,8 +118,9 @@ class MobiHeader {
   }
 
   List<String> exthStrings(int type) => [
-        for (final v in exth[type] ?? const <Uint8List>[]) codec.decodeAll(v).trim(),
-      ].where((s) => s.isNotEmpty).toList();
+    for (final v in exth[type] ?? const <Uint8List>[])
+      codec.decodeAll(v).trim(),
+  ].where((s) => s.isNotEmpty).toList();
 
   int? exthInt(int type) {
     final v = exth[type];
@@ -95,9 +135,28 @@ class MobiHeader {
 /// The MOBI locale's low byte is the Windows LANGID primary language
 /// (MobileRead wiki "MOBI" § Locale). A subset.
 const _mobiLang = {
-  9: 'en', 7: 'de', 12: 'fr', 10: 'es', 16: 'it', 19: 'nl', 22: 'pt', 25: 'ru', 4: 'zh', 17: 'ja',
-  18: 'ko', 21: 'pl', 29: 'sv', 6: 'da', 20: 'nb', 11: 'fi', 14: 'hu', 5: 'cs', 31: 'tr', 8: 'el',
-  13: 'he', 1: 'ar',
+  9: 'en',
+  7: 'de',
+  12: 'fr',
+  10: 'es',
+  16: 'it',
+  19: 'nl',
+  22: 'pt',
+  25: 'ru',
+  4: 'zh',
+  17: 'ja',
+  18: 'ko',
+  21: 'pl',
+  29: 'sv',
+  6: 'da',
+  20: 'nb',
+  11: 'fi',
+  14: 'hu',
+  5: 'cs',
+  31: 'tr',
+  8: 'el',
+  13: 'he',
+  1: 'ar',
 };
 
 /// A MOBI/AZW/AZW3 book over a [PdbFile]: headers, metadata, text and
@@ -111,11 +170,15 @@ class MobiFile {
   MobiFile._(this.pdb, this.mobi, this.kf8);
 
   static MobiFile open(PdbFile pdb) {
-    if (pdb.type != 'BOOK' || pdb.creator != 'MOBI') corrupt('not a MOBI PDB (${pdb.type}${pdb.creator})');
+    if (pdb.type != 'BOOK' || pdb.creator != 'MOBI')
+      corrupt('not a MOBI PDB (${pdb.type}${pdb.creator})');
     final h0 = MobiHeader.parse(pdb.record(0), 0);
     if (h0.encryption != 0) {
-      throw ImportException(ImportErrorKind.drmProtected, 'MOBI is DRM-protected (encryption type ${h0.encryption})',
-          detected: 'mobi');
+      throw ImportException(
+        ImportErrorKind.drmProtected,
+        'MOBI is DRM-protected (encryption type ${h0.encryption})',
+        detected: 'mobi',
+      );
     }
     MobiHeader? kf8;
     String? kf8Problem;
@@ -127,7 +190,8 @@ class MobiFile {
         try {
           kf8 = MobiHeader.parse(pdb.record(boundary), boundary);
         } on ImportException catch (e) {
-          kf8Problem = 'KF8 half unreadable, using the MOBI7 half (${e.message})';
+          kf8Problem =
+              'KF8 half unreadable, using the MOBI7 half (${e.message})';
         }
       }
     }
@@ -143,14 +207,19 @@ class MobiFile {
       case 1 || 2:
         break;
       case 17480:
-        throw const ImportException(ImportErrorKind.unsupportedCompression,
-            'MOBI uses HUFF/CDIC compression, which this version does not decode', detected: 'mobi-huffcdic');
+        throw const ImportException(
+          ImportErrorKind.unsupportedCompression,
+          'MOBI uses HUFF/CDIC compression, which this version does not decode',
+          detected: 'mobi-huffcdic',
+        );
       default:
         corrupt('MOBI text uses unknown compression ${h.compression}');
     }
     if (h.textRecordCount == 0) corrupt('MOBI has no text records');
     if (h.recordBase + h.textRecordCount >= pdb.count) {
-      truncated('MOBI says it has ${h.textRecordCount} text records, but the file holds only ${pdb.count - 1 - h.recordBase}');
+      truncated(
+        'MOBI says it has ${h.textRecordCount} text records, but the file holds only ${pdb.count - 1 - h.recordBase}',
+      );
     }
   }
 
@@ -158,11 +227,15 @@ class MobiFile {
 
   BookMetadata meta({required String fallbackTitle}) {
     final h = kf8 ?? mobi;
-    final title = h.exthString(503) ?? (h.fullName.isNotEmpty ? h.fullName : null) ?? mobi.exthString(503) ??
+    final title =
+        h.exthString(503) ??
+        (h.fullName.isNotEmpty ? h.fullName : null) ??
+        mobi.exthString(503) ??
         (pdb.displayName.isNotEmpty ? pdb.displayName : fallbackTitle);
     var authors = h.exthStrings(100);
     if (authors.isEmpty) authors = mobi.exthStrings(100);
-    final lang = h.exthString(524) ?? mobi.exthString(524) ?? _mobiLang[h.locale & 0xFF];
+    final lang =
+        h.exthString(524) ?? mobi.exthString(524) ?? _mobiLang[h.locale & 0xFF];
     final cover = coverImage();
     final desc = h.exthString(103) ?? mobi.exthString(103);
     return BookMetadata(
@@ -193,13 +266,19 @@ class MobiFile {
       // Entries stack from the end; each set bit above bit 0 is one entry.
       if (flags & (1 << bit) != 0) {
         final size = varLenFromEnd(r);
-        if (size > r.length) corrupt('text record $index: trailing entry of $size bytes is bigger than the record');
+        if (size > r.length)
+          corrupt(
+            'text record $index: trailing entry of $size bytes is bigger than the record',
+          );
         r = Uint8List.sublistView(r, 0, r.length - size);
       }
     }
     if (flags & 1 != 0 && r.isNotEmpty) {
       final size = (r[r.length - 1] & 3) + 1;
-      if (size > r.length) corrupt('text record $index: multibyte trailer is bigger than the record');
+      if (size > r.length)
+        corrupt(
+          'text record $index: multibyte trailer is bigger than the record',
+        );
       r = Uint8List.sublistView(r, 0, r.length - size);
     }
     return r;
@@ -212,10 +291,16 @@ class MobiFile {
     for (var i = 1; i <= h.textRecordCount; i++) {
       final index = h.recordBase + i;
       final rec = _stripTrailing(pdb.record(index), h.trailingFlags, index);
-      final text = h.compression == 2 ? palmDocDecompress(rec, what: 'MOBI text record $index') : rec;
-      if (text.length > 64 * 1024) corrupt('MOBI text record $index decodes to ${text.length} bytes');
+      final text = h.compression == 2
+          ? palmDocDecompress(rec, what: 'MOBI text record $index')
+          : rec;
+      if (text.length > 64 * 1024)
+        corrupt('MOBI text record $index decodes to ${text.length} bytes');
       out.add(text);
-      if (out.length > cap) corrupt('MOBI text decodes past twice its declared ${h.textLength} bytes');
+      if (out.length > cap)
+        corrupt(
+          'MOBI text decodes past twice its declared ${h.textLength} bytes',
+        );
     }
     return out.takeBytes();
   }

@@ -24,9 +24,13 @@ final _root = Directory('test${sep}fixtures');
 List<String> _fixturePaths() {
   final prefix = '${_root.path}$sep';
   final paths = [
-    for (final f in _root.listSync(recursive: true).whereType<File>()) f.path.substring(prefix.length).replaceAll(sep, '/'),
+    for (final f in _root.listSync(recursive: true).whereType<File>())
+      f.path.substring(prefix.length).replaceAll(sep, '/'),
   ]..sort();
-  return [for (final p in paths) if (!_notFixtures.contains(p)) p];
+  return [
+    for (final p in paths)
+      if (!_notFixtures.contains(p)) p,
+  ];
 }
 
 /// [b] as UTF-16 text, starting at byte [from] (0 or 1, so a file that is not
@@ -41,12 +45,14 @@ String _utf16(Uint8List b, {required bool little, required int from}) {
 
 /// Where [b] names Project Gutenberg, read as Latin-1, UTF-16LE or UTF-16BE.
 List<String> _gutenbergHits(Uint8List b) => [
-      if (_gutenberg.hasMatch(latin1.decode(b))) 'latin1',
-      for (final from in const [0, 1]) ...[
-        if (_gutenberg.hasMatch(_utf16(b, little: true, from: from))) 'utf-16le@$from',
-        if (_gutenberg.hasMatch(_utf16(b, little: false, from: from))) 'utf-16be@$from',
-      ],
-    ];
+  if (_gutenberg.hasMatch(latin1.decode(b))) 'latin1',
+  for (final from in const [0, 1]) ...[
+    if (_gutenberg.hasMatch(_utf16(b, little: true, from: from)))
+      'utf-16le@$from',
+    if (_gutenberg.hasMatch(_utf16(b, little: false, from: from)))
+      'utf-16be@$from',
+  ],
+];
 
 /// Every entry (name and bytes) of the ZIP at [path], or null when it is not one.
 Map<String, Uint8List>? _zipEntries(String path) {
@@ -57,7 +63,8 @@ Map<String, Uint8List>? _zipEntries(String path) {
     final zip = ZipReader.open(fs);
     return {
       for (final e in zip.entries)
-        if (!e.isDirectory) e.name: Uint8List.fromList(zip.read(e, maxBytes: 64 << 20)),
+        if (!e.isDirectory)
+          e.name: Uint8List.fromList(zip.read(e, maxBytes: 64 << 20)),
     };
   } finally {
     fs.close();
@@ -82,17 +89,34 @@ void main() {
 
   group('every fixture is under 300 KB', () {
     for (final rel in paths) {
-      test(rel, () => expect(File('${_root.path}$sep${rel.replaceAll('/', sep)}').lengthSync(), lessThan(_maxBytes)));
+      test(
+        rel,
+        () => expect(
+          File('${_root.path}$sep${rel.replaceAll('/', sep)}').lengthSync(),
+          lessThan(_maxBytes),
+        ),
+      );
     }
   });
 
   group('README.md has exactly one table row per fixture', () {
     for (final rel in paths) {
-      test(rel, () => expect(rows[rel], 1, reason: 'README.md needs one row whose first cell is `$rel`'));
+      test(
+        rel,
+        () => expect(
+          rows[rel],
+          1,
+          reason: 'README.md needs one row whose first cell is `$rel`',
+        ),
+      );
     }
     test('every row names a file that exists', () {
       for (final rel in rows.keys) {
-        expect(paths, contains(rel), reason: 'README.md lists `$rel`, which is not a fixture');
+        expect(
+          paths,
+          contains(rel),
+          reason: 'README.md lists `$rel`, which is not a fixture',
+        );
       }
     });
   });
@@ -106,7 +130,11 @@ void main() {
         final entries = _zipEntries(path);
         if (entries != null) {
           for (final MapEntry(key: name, value: data) in entries.entries) {
-            expect(_gutenberg.hasMatch(name), isFalse, reason: '$rel: entry name $name');
+            expect(
+              _gutenberg.hasMatch(name),
+              isFalse,
+              reason: '$rel: entry name $name',
+            );
             expect(_gutenbergHits(data), isEmpty, reason: '$rel: entry $name');
           }
         }
@@ -120,14 +148,21 @@ void main() {
     for (final rel in paths) {
       if (rel.contains('big5')) continue;
       test(rel, () {
-        final r = prepareImportSync(File('${_root.path}$sep${rel.replaceAll('/', sep)}'), outDir: outDir('fixtures'));
+        final r = prepareImportSync(
+          File('${_root.path}$sep${rel.replaceAll('/', sep)}'),
+          outDir: outDir('fixtures'),
+        );
         if (!r.converted) return; // read in place: the checks above covered it
         final entries = _zipEntries(r.readablePath);
         expect(entries, isNotNull, reason: '${r.readablePath} is not a ZIP');
         expect(entries, isNotEmpty);
         for (final MapEntry(key: name, value: data) in entries!.entries) {
           expect(_gutenberg.hasMatch(name), isFalse, reason: '$rel -> $name');
-          expect(_gutenbergHits(data), isEmpty, reason: '$rel -> converted entry $name');
+          expect(
+            _gutenbergHits(data),
+            isEmpty,
+            reason: '$rel -> converted entry $name',
+          );
         }
       });
     }

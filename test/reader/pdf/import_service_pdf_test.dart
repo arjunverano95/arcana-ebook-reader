@@ -215,21 +215,24 @@ void main() {
   });
 
   group('the real check, end to end', () {
-    test('a PDF that needs a user password is refused and nothing is added', () async {
-      final file = await pickedPdf('secret.pdf', userPasswordPdf());
-      final outcome = await service().importFile(
-        file.path,
-        fileName: 'secret.pdf',
-      );
+    test(
+      'a PDF that needs a user password is refused and nothing is added',
+      () async {
+        final file = await pickedPdf('secret.pdf', userPasswordPdf());
+        final outcome = await service().importFile(
+          file.path,
+          fileName: 'secret.pdf',
+        );
 
-      expect(
-        outcome,
-        isA<ImportFailed>()
-            .having((o) => o.problem, 'problem', ImportProblem.protected)
-            .having((o) => o.headline, 'headline', 'secret.pdf is protected'),
-      );
-      await expectNothingAdded();
-    });
+        expect(
+          outcome,
+          isA<ImportFailed>()
+              .having((o) => o.problem, 'problem', ImportProblem.protected)
+              .having((o) => o.headline, 'headline', 'secret.pdf is protected'),
+        );
+        await expectNothingAdded();
+      },
+    );
 
     test('a PDF with an owner password only is added', () async {
       final file = await pickedPdf('owner.pdf', ownerPasswordOnlyPdf());

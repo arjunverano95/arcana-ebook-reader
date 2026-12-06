@@ -20,7 +20,11 @@ T _withZip<T>(File file, T Function(ZipReader zip) f) {
   try {
     return f(ZipReader.open(src));
   } on FileSystemException catch (e) {
-    throw ImportException(ImportErrorKind.io, '${e.message} (${e.path})', detected: 'cbz');
+    throw ImportException(
+      ImportErrorKind.io,
+      '${e.message} (${e.path})',
+      detected: 'cbz',
+    );
   } finally {
     src.close();
   }
@@ -33,10 +37,10 @@ T _withZip<T>(File file, T Function(ZipReader zip) f) {
 /// or read, [ImportErrorKind.corrupt] when the archive has no pages, and the
 /// typed error of the ZIP reader when the archive itself is damaged.
 int cbzPageCountSync(File file) => _withZip(file, (zip) {
-      final pages = cbzPages(zip);
-      if (pages.isEmpty) corrupt('comic archive has no pages', detected: 'cbz');
-      return pages.length;
-    });
+  final pages = cbzPages(zip);
+  if (pages.isEmpty) corrupt('comic archive has no pages', detected: 'cbz');
+  return pages.length;
+});
 
 /// The bytes of the page at 0-based [index] of the comic archive [file], in
 /// the order the import counted them (natural order, so `p2` comes before
@@ -50,11 +54,11 @@ int cbzPageCountSync(File file) => _withZip(file, (zip) {
 /// encrypted ([ImportErrorKind.drmProtected]), compressed in a method it does
 /// not decode, or over [maxCbzPageBytes] ([ImportErrorKind.tooLarge]).
 Uint8List readCbzPageSync(File file, int index) => _withZip(file, (zip) {
-      final pages = cbzPages(zip);
-      if (pages.isEmpty) corrupt('comic archive has no pages', detected: 'cbz');
-      RangeError.checkValidIndex(index, pages, 'index');
-      return zip.read(pages[index], maxBytes: maxCbzPageBytes);
-    });
+  final pages = cbzPages(zip);
+  if (pages.isEmpty) corrupt('comic archive has no pages', detected: 'cbz');
+  RangeError.checkValidIndex(index, pages, 'index');
+  return zip.read(pages[index], maxBytes: maxCbzPageBytes);
+});
 
 /// [cbzPageCountSync] on a separate isolate, so the UI isolate is not held up.
 ///

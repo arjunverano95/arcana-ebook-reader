@@ -395,9 +395,8 @@ void main() {
       expect(added, isA<DbOk<void>>());
       final prepare = _CountingPrepare();
 
-      final outcome = await service(
-        prepare: prepare.call,
-      ).importFile(path, fileName: 'anything.txt');
+      final outcome = await service(prepare: prepare.call)
+          .importFile(path, fileName: 'anything.txt');
 
       expect(
         outcome,
@@ -449,23 +448,30 @@ void main() {
       expectNothingImported();
     });
 
-    test('a file that cannot be read reaches the error row of prepare', () async {
-      var lookups = 0;
-      final prepare = _CountingPrepare(prepareImport);
+    test(
+      'a file that cannot be read reaches the error row of prepare',
+      () async {
+        var lookups = 0;
+        final prepare = _CountingPrepare(prepareImport);
 
-      final outcome = await service(
-        prepare: prepare.call,
-        findBookIdByContentHash: (hash) async {
-          lookups++;
-          return const DbOk(null);
-        },
-      ).importFile(p.join(pickedDir.path, 'missing.epub'), fileName: 'm.epub');
+        final outcome =
+            await service(
+              prepare: prepare.call,
+              findBookIdByContentHash: (hash) async {
+                lookups++;
+                return const DbOk(null);
+              },
+            ).importFile(
+              p.join(pickedDir.path, 'missing.epub'),
+              fileName: 'm.epub',
+            );
 
-      expect(outcome, isA<ImportFailed>());
-      expect(lookups, 0);
-      expect(prepare.calls, 1);
-      expectNothingImported();
-    });
+        expect(outcome, isA<ImportFailed>());
+        expect(lookups, 0);
+        expect(prepare.calls, 1);
+        expectNothingImported();
+      },
+    );
   });
 
   group('AC 4: a failed write leaves nothing behind', () {
@@ -533,9 +539,8 @@ void main() {
       expect(count(convertedDir), 0);
       final prepare = _CountingPrepare();
 
-      final outcome = await service(
-        prepare: prepare.call,
-      ).importFile(path, fileName: 'pride.txt');
+      final outcome = await service(prepare: prepare.call)
+          .importFile(path, fileName: 'pride.txt');
 
       expect(
         outcome,

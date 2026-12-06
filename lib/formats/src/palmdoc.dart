@@ -10,25 +10,46 @@ import 'txt.dart';
 
 /// PalmDOC book (PDB type TEXtREAd) → EPUB 3 via the TXT pipeline. Record
 /// 0: compression u16@0, text length u32@4, record count u16@8.
-({BookMetadata meta, List<NavPoint> toc}) palmDocToEpub(PdbFile pdb, EpubWriter w,
-    {required String fallbackTitle, required List<String> warnings, TextCodec? encoding}) {
+({BookMetadata meta, List<NavPoint> toc}) palmDocToEpub(
+  PdbFile pdb,
+  EpubWriter w, {
+  required String fallbackTitle,
+  required List<String> warnings,
+  TextCodec? encoding,
+}) {
   final r0 = Bin(pdb.record(0), 'PalmDOC header');
   final compression = r0.u16(0), textLength = r0.u32(4), count = r0.u16(8);
   if (compression == 17480) {
-    throw const ImportException(ImportErrorKind.unsupportedCompression, 'PalmDOC uses HUFF/CDIC compression',
-        detected: 'palmDoc');
+    throw const ImportException(
+      ImportErrorKind.unsupportedCompression,
+      'PalmDOC uses HUFF/CDIC compression',
+      detected: 'palmDoc',
+    );
   }
-  if (compression != 1 && compression != 2) corrupt('PalmDOC uses unknown compression $compression', detected: 'palmDoc');
+  if (compression != 1 && compression != 2)
+    corrupt(
+      'PalmDOC uses unknown compression $compression',
+      detected: 'palmDoc',
+    );
   if (count == 0) corrupt('PalmDOC has no text records', detected: 'palmDoc');
-  if (count >= pdb.count) truncated('PalmDOC lists $count text records; the file holds ${pdb.count - 1}', detected: 'palmDoc');
+  if (count >= pdb.count)
+    truncated(
+      'PalmDOC lists $count text records; the file holds ${pdb.count - 1}',
+      detected: 'palmDoc',
+    );
   final cap = textLength * 2 + (1 << 20);
   Iterable<Uint8List> records() sync* {
     var total = 0;
     for (var i = 1; i <= count; i++) {
       final rec = pdb.record(i);
-      final text = compression == 2 ? palmDocDecompress(rec, what: 'PalmDOC record $i') : rec;
+      final text = compression == 2
+          ? palmDocDecompress(rec, what: 'PalmDOC record $i')
+          : rec;
       total += text.length;
-      if (total > cap) corrupt('PalmDOC text decodes past twice its declared $textLength bytes');
+      if (total > cap)
+        corrupt(
+          'PalmDOC text decodes past twice its declared $textLength bytes',
+        );
       yield text;
     }
   }
@@ -38,8 +59,15 @@ import 'txt.dart';
     sample.add(t);
     if (sample.length >= 192 * 1024) break;
   }
-  return textToEpub(records(), sample.takeBytes(), w,
-      fallbackTitle: fallbackTitle, warnings: warnings, title: pdb.displayName, encoding: encoding);
+  return textToEpub(
+    records(),
+    sample.takeBytes(),
+    w,
+    fallbackTitle: fallbackTitle,
+    warnings: warnings,
+    title: pdb.displayName,
+    encoding: encoding,
+  );
 }
 
 /// PalmDOC LZ77 (compression type 2). Spec: MobileRead wiki "PalmDOC".
@@ -57,7 +85,8 @@ Uint8List palmDocDecompress(Uint8List src, {String what = 'PalmDOC record'}) {
   while (i < n) {
     final c = src[i++];
     if (c >= 1 && c <= 8) {
-      if (i + c > n) corrupt('$what: literal run of $c bytes runs past the end');
+      if (i + c > n)
+        corrupt('$what: literal run of $c bytes runs past the end');
       out.setRange(o, o + c, src, i);
       o += c;
       i += c;
@@ -68,7 +97,8 @@ Uint8List palmDocDecompress(Uint8List src, {String what = 'PalmDOC record'}) {
       final pair = ((c << 8) | src[i++]) & 0x3FFF;
       final distance = pair >> 3;
       final length = (pair & 7) + 3;
-      if (distance == 0 || distance > o) corrupt('$what: back-reference out of range ($distance > $o)');
+      if (distance == 0 || distance > o)
+        corrupt('$what: back-reference out of range ($distance > $o)');
       final from = o - distance;
       for (var k = 0; k < length; k++) {
         out[o + k] = out[from + k]; // may overlap the bytes it is writing

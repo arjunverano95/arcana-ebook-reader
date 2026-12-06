@@ -29,7 +29,8 @@ int _safePos(Uint8List raw, int t, {required bool utf8Text}) {
   }
   for (var k = s - 1; k >= 0 && k >= s - 10; k--) {
     final c = raw[k];
-    if (c == 0x3B || c == 0x20 || c == 0x3E) break; // ';', space, '>': not in an entity
+    if (c == 0x3B || c == 0x20 || c == 0x3E)
+      break; // ';', space, '>': not in an entity
     if (c == 0x26) {
       s = k; // '&': inside an entity
       break;
@@ -60,7 +61,11 @@ List<String> _splitBig(String chunk) {
 /// filepos and NCX target, split at `mbp:pagebreak`, each part cleaned to
 /// XHTML, `#fpN` links retargeted to the part holding the anchor, images
 /// written once each as they are first referenced. Returns the TOC.
-List<NavPoint> mobi7ToEpub(MobiFile book, EpubWriter w, {required BookMetadata meta}) {
+List<NavPoint> mobi7ToEpub(
+  MobiFile book,
+  EpubWriter w, {
+  required BookMetadata meta,
+}) {
   final h = book.mobi;
   final raw = book.rawText(h);
   final utf8Text = h.encoding == 65001;
@@ -72,7 +77,11 @@ List<NavPoint> mobi7ToEpub(MobiFile book, EpubWriter w, {required BookMetadata m
       for (final e in t.entries) {
         final pos = e.tags[1]?.first; // MOBI7 NCX tag 1 = text offset (filepos)
         if (pos == null) continue;
-        ncx.add((label: t.cncx[e.tags[3]?.first] ?? '', pos: pos, depth: e.tags[4]?.first ?? 0));
+        ncx.add((
+          label: t.cncx[e.tags[3]?.first] ?? '',
+          pos: pos,
+          depth: e.tags[4]?.first ?? 0,
+        ));
       }
     } on ImportException catch (e) {
       book.warnings.add('MOBI7 table of contents unreadable (${e.message})');
@@ -81,7 +90,10 @@ List<NavPoint> mobi7ToEpub(MobiFile book, EpubWriter w, {required BookMetadata m
 
   final targets = <int>{for (final n in ncx) n.pos};
   final view = latin1.decode(raw); // byte-for-byte, only for finding offsets
-  for (final m in RegExp(r'''filepos\s*=\s*["']?0*(\d+)''', caseSensitive: false).allMatches(view)) {
+  for (final m in RegExp(
+    r'''filepos\s*=\s*["']?0*(\d+)''',
+    caseSensitive: false,
+  ).allMatches(view)) {
     targets.add(int.parse(m.group(1)!));
   }
   final bySafe = SplayTreeMap<int, List<int>>();
@@ -103,22 +115,34 @@ List<NavPoint> mobi7ToEpub(MobiFile book, EpubWriter w, {required BookMetadata m
 
   final cover = book.coverImage();
   final images = <int, String?>{};
-  html = html.replaceAllMapped(RegExp(r'''\b(?:hi|lo)?recindex\s*=\s*["']?0*(\d+)["']?''', caseSensitive: false), (m) {
-    final idx = int.parse(m.group(1)!) - 1; // recindex is 1-based
-    final href = images.putIfAbsent(idx, () {
-      final bytes = book.resource(idx);
-      final t = bytes == null ? null : sniffImage(bytes);
-      if (t == null) {
-        book.warnings.add('image record ${idx + 1} is missing or not an image; dropped');
-        return null;
-      }
-      final href = 'images/img${(idx + 1).toString().padLeft(5, '0')}.${t.ext}';
-      w.addImage(href, bytes!, cover: idx == cover?.$1);
-      return href;
-    });
-    return href == null ? '' : 'src="$href"';
-  });
-  html = html.replaceAllMapped(RegExp(r'''filepos\s*=\s*["']?0*(\d+)["']?''', caseSensitive: false), (m) => 'href="#fp${m.group(1)}"');
+  html = html.replaceAllMapped(
+    RegExp(
+      r'''\b(?:hi|lo)?recindex\s*=\s*["']?0*(\d+)["']?''',
+      caseSensitive: false,
+    ),
+    (m) {
+      final idx = int.parse(m.group(1)!) - 1; // recindex is 1-based
+      final href = images.putIfAbsent(idx, () {
+        final bytes = book.resource(idx);
+        final t = bytes == null ? null : sniffImage(bytes);
+        if (t == null) {
+          book.warnings.add(
+            'image record ${idx + 1} is missing or not an image; dropped',
+          );
+          return null;
+        }
+        final href =
+            'images/img${(idx + 1).toString().padLeft(5, '0')}.${t.ext}';
+        w.addImage(href, bytes!, cover: idx == cover?.$1);
+        return href;
+      });
+      return href == null ? '' : 'src="$href"';
+    },
+  );
+  html = html.replaceAllMapped(
+    RegExp(r'''filepos\s*=\s*["']?0*(\d+)["']?''', caseSensitive: false),
+    (m) => 'href="#fp${m.group(1)}"',
+  );
 
   final body = html
       .replaceFirst(RegExp(r'^[\s\S]*?<body[^>]*>', caseSensitive: false), '')
@@ -147,21 +171,38 @@ List<NavPoint> mobi7ToEpub(MobiFile book, EpubWriter w, {required BookMetadata m
       final f = where[m.group(1)];
       return f == null ? '' : ' href="$f#${m.group(1)}"';
     });
-    final title = heading.firstMatch(linked)?.group(2)?.replaceAll(RegExp('<[^>]+>'), '').trim();
-    if (title != null && title.isNotEmpty) headingToc.add(NavPoint(plainText(title), file));
-    w.addDocument(file, xhtmlPage(title == null || title.isEmpty ? meta.title : plainText(title), linked, lang: lang));
+    final title = heading
+        .firstMatch(linked)
+        ?.group(2)
+        ?.replaceAll(RegExp('<[^>]+>'), '')
+        .trim();
+    if (title != null && title.isNotEmpty)
+      headingToc.add(NavPoint(plainText(title), file));
+    w.addDocument(
+      file,
+      xhtmlPage(
+        title == null || title.isEmpty ? meta.title : plainText(title),
+        linked,
+        lang: lang,
+      ),
+    );
   }
   if (cover != null && !w.hasCover) {
     final href = images[cover.$1];
     if (href != null) {
       w.markCover(href);
     } else {
-      w.addImage('images/cover.${sniffImage(cover.$2)!.ext}', cover.$2, cover: true);
+      w.addImage(
+        'images/cover.${sniffImage(cover.$2)!.ext}',
+        cover.$2,
+        cover: true,
+      );
     }
   }
   final toc = [
     for (final n in ncx)
-      if (where['fp${n.pos}'] != null) NavPoint(n.label, '${where['fp${n.pos}']}#fp${n.pos}', n.depth),
+      if (where['fp${n.pos}'] != null)
+        NavPoint(n.label, '${where['fp${n.pos}']}#fp${n.pos}', n.depth),
   ];
   return toc.isNotEmpty ? toc : headingToc;
 }

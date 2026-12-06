@@ -48,16 +48,24 @@ IndexTable readIndex(MobiFile book, MobiHeader h, int indxRel) {
   final numRecords = r0.u32(24);
   final encoding = r0.u32(28);
   final numCncx = r0.u32Or(52, 0);
-  if (numRecords > 4096 || numCncx > 4096) corrupt('INDX at record $base claims $numRecords records / $numCncx CNCX');
-  String dec(Uint8List b) => encoding == 65001 ? utf8.decode(b, allowMalformed: true) : latin1.decode(b);
+  if (numRecords > 4096 || numCncx > 4096)
+    corrupt('INDX at record $base claims $numRecords records / $numCncx CNCX');
+  String dec(Uint8List b) => encoding == 65001
+      ? utf8.decode(b, allowMalformed: true)
+      : latin1.decode(b);
 
-  if (headerLen >= r0.length) corrupt('INDX at record $base: TAGX offset past the record');
-  final tagx = Bin(r0.view(headerLen, r0.length - headerLen), 'TAGX (record $base)');
+  if (headerLen >= r0.length)
+    corrupt('INDX at record $base: TAGX offset past the record');
+  final tagx = Bin(
+    r0.view(headerLen, r0.length - headerLen),
+    'TAGX (record $base)',
+  );
   if (tagx.asciiOr(0, 4) != 'TAGX') corrupt('INDX at record $base has no TAGX');
   final tagxLen = tagx.u32(4);
   final controlBytes = tagx.u32(8);
   final tagTable = [
-    for (var p = 12; p + 4 <= tagxLen && p + 4 <= tagx.length; p += 4) (tagx.u8(p), tagx.u8(p + 1), tagx.u8(p + 2), tagx.u8(p + 3)),
+    for (var p = 12; p + 4 <= tagxLen && p + 4 <= tagx.length; p += 4)
+      (tagx.u8(p), tagx.u8(p + 1), tagx.u8(p + 2), tagx.u8(p + 3)),
   ];
 
   final cncx = <int, String>{};
@@ -70,18 +78,25 @@ IndexTable readIndex(MobiFile book, MobiHeader h, int indxRel) {
       if (v.length == 0) break;
       pos += v.length;
       if (pos + v.value > rec.length) break;
-      cncx[i * 0x10000 + at] = dec(Uint8List.sublistView(rec, pos, pos + v.value));
+      cncx[i * 0x10000 + at] = dec(
+        Uint8List.sublistView(rec, pos, pos + v.value),
+      );
       pos += v.value;
     }
   }
 
   final entries = <({String name, Map<int, List<int>> tags})>[];
   for (var i = 0; i < numRecords; i++) {
-    final rec = Bin(pdb.record(base + 1 + i), 'INDX entries (record ${base + 1 + i})');
-    if (rec.asciiOr(0, 4) != 'INDX') corrupt('record ${base + 1 + i} is not an INDX entry record');
+    final rec = Bin(
+      pdb.record(base + 1 + i),
+      'INDX entries (record ${base + 1 + i})',
+    );
+    if (rec.asciiOr(0, 4) != 'INDX')
+      corrupt('record ${base + 1 + i} is not an INDX entry record');
     final idxt = rec.u32(20);
     final count = rec.u32(24);
-    if (count > 65535) corrupt('INDX record ${base + 1 + i} claims $count entries');
+    if (count > 65535)
+      corrupt('INDX record ${base + 1 + i} claims $count entries');
     for (var j = 0; j < count; j++) {
       final off = rec.u16(idxt + 4 + 2 * j);
       final nameLen = rec.u8(off);
@@ -89,7 +104,8 @@ IndexTable readIndex(MobiFile book, MobiHeader h, int indxRel) {
       final start = off + 1 + nameLen;
       var ctrlIndex = 0;
       var pos = start + controlBytes;
-      final pending = <(int, int?, int?, int)>[]; // tag, valueCount, valueBytes, numValues
+      final pending =
+          <(int, int?, int?, int)>[]; // tag, valueCount, valueBytes, numValues
       for (final (tag, numValues, mask, end) in tagTable) {
         if (end & 1 != 0) {
           ctrlIndex++;
@@ -114,7 +130,8 @@ IndexTable readIndex(MobiFile book, MobiHeader h, int indxRel) {
         if (valueCount != null) {
           for (var k = 0; k < valueCount * numValues; k++) {
             final v = varLenForward(rec.b, pos);
-            if (v.length == 0) corrupt('INDX entry "$name" runs past its record');
+            if (v.length == 0)
+              corrupt('INDX entry "$name" runs past its record');
             values.add(v.value);
             pos += v.length;
           }
@@ -122,7 +139,8 @@ IndexTable readIndex(MobiFile book, MobiHeader h, int indxRel) {
           var consumed = 0;
           while (consumed < valueBytes!) {
             final v = varLenForward(rec.b, pos);
-            if (v.length == 0) corrupt('INDX entry "$name" runs past its record');
+            if (v.length == 0)
+              corrupt('INDX entry "$name" runs past its record');
             values.add(v.value);
             pos += v.length;
             consumed += v.length;
@@ -164,18 +182,27 @@ class Kf8Book {
     for (final e in frag.entries) {
       final pos = e.tags[6];
       final insert = int.tryParse(e.name);
-      if (pos == null || pos.length < 2 || insert == null) corrupt('KF8 FRAG entry "${e.name}" lacks its position');
-      fragTable.add((insertOffset: insert, fid: e.tags[4]?.first ?? -1, offset: pos[0], length: pos[1]));
+      if (pos == null || pos.length < 2 || insert == null)
+        corrupt('KF8 FRAG entry "${e.name}" lacks its position');
+      fragTable.add((
+        insertOffset: insert,
+        fid: e.tags[4]?.first ?? -1,
+        offset: pos[0],
+        length: pos[1],
+      ));
     }
     sections = [];
     var f = 0;
     for (final e in skel.entries) {
       final numFrag = e.tags[1]?.first;
       final pos = e.tags[6];
-      if (numFrag == null || pos == null || pos.length < 2) corrupt('KF8 SKEL entry "${e.name}" lacks its fields');
-      if (f + numFrag > fragTable.length) corrupt('KF8 SKEL needs more fragments than FRAG holds');
+      if (numFrag == null || pos == null || pos.length < 2)
+        corrupt('KF8 SKEL entry "${e.name}" lacks its fields');
+      if (f + numFrag > fragTable.length)
+        corrupt('KF8 SKEL needs more fragments than FRAG holds');
       final s = Kf8Section(pos[0], pos[1], fragTable.sublist(f, f + numFrag));
-      if (s.skelOffset + s.length > raw.length) corrupt('KF8 part ${sections.length} runs past the text');
+      if (s.skelOffset + s.length > raw.length)
+        corrupt('KF8 part ${sections.length} runs past the text');
       sections.add(s);
       f += numFrag;
     }
@@ -191,7 +218,8 @@ class Kf8Book {
     final out = <(int, int)>[];
     for (var i = 0; i < n; i++) {
       final s = r.u32(12 + i * 8), e = r.u32(16 + i * 8);
-      if (s > e || e > raw.length) corrupt('FDST flow $i ($s..$e) lies outside the text (${raw.length})');
+      if (s > e || e > raw.length)
+        corrupt('FDST flow $i ($s..$e) lies outside the text (${raw.length})');
       out.add((s, e));
     }
     return out.isEmpty ? [(0, raw.length)] : out;
@@ -200,26 +228,42 @@ class Kf8Book {
   /// Skeleton with its fragments spliced in (foliate-js loadText).
   String partHtml(int i) {
     final s = sections[i];
-    final chunk = Uint8List.sublistView(raw, s.skelOffset, s.skelOffset + s.length);
-    var skeleton = Uint8List.fromList(Uint8List.sublistView(chunk, 0, s.skelLength));
+    final chunk = Uint8List.sublistView(
+      raw,
+      s.skelOffset,
+      s.skelOffset + s.length,
+    );
+    var skeleton = Uint8List.fromList(
+      Uint8List.sublistView(chunk, 0, s.skelLength),
+    );
     var fragStart = s.skelLength;
     for (final fr in s.frags) {
       final insert = fr.insertOffset - s.skelOffset;
-      if (insert < 0 || insert > skeleton.length || fragStart + fr.length > chunk.length) {
-        corrupt('KF8 part $i: fragment insert point $insert lies outside its skeleton');
+      if (insert < 0 ||
+          insert > skeleton.length ||
+          fragStart + fr.length > chunk.length) {
+        corrupt(
+          'KF8 part $i: fragment insert point $insert lies outside its skeleton',
+        );
       }
-      final piece = Uint8List.sublistView(chunk, fragStart, fragStart + fr.length);
-      skeleton = (BytesBuilder(copy: false)
-            ..add(Uint8List.sublistView(skeleton, 0, insert))
-            ..add(piece)
-            ..add(Uint8List.sublistView(skeleton, insert)))
-          .takeBytes();
+      final piece = Uint8List.sublistView(
+        chunk,
+        fragStart,
+        fragStart + fr.length,
+      );
+      skeleton =
+          (BytesBuilder(copy: false)
+                ..add(Uint8List.sublistView(skeleton, 0, insert))
+                ..add(piece)
+                ..add(Uint8List.sublistView(skeleton, insert)))
+              .takeBytes();
       fragStart += fr.length;
     }
     return h.decode(skeleton);
   }
 
-  String flowText(int i) => h.decode(Uint8List.sublistView(raw, flows[i].$1, flows[i].$2));
+  String flowText(int i) =>
+      h.decode(Uint8List.sublistView(raw, flows[i].$1, flows[i].$2));
 
   static int b32(String s) => int.parse(s, radix: 32);
 
@@ -241,9 +285,14 @@ class Kf8Book {
         if (m == null) return partName(i);
         // The whole tag holding that attribute: its id wins over its aid,
         // because _aidToId drops the aid of an element that has an id.
-        final lt = text.lastIndexOf('<', m.start), gt = text.indexOf('>', m.start);
-        final tag = text.substring(lt < 0 ? 0 : lt, gt < 0 ? text.length : gt + 1);
-        String? attr(String n) => RegExp('\\s$n=[\'"]([^\'"]+)[\'"]').firstMatch(tag)?.group(1);
+        final lt = text.lastIndexOf('<', m.start),
+            gt = text.indexOf('>', m.start);
+        final tag = text.substring(
+          lt < 0 ? 0 : lt,
+          gt < 0 ? text.length : gt + 1,
+        );
+        String? attr(String n) =>
+            RegExp('\\s$n=[\'"]([^\'"]+)[\'"]').firstMatch(tag)?.group(1);
         final id = attr('id');
         if (id != null) return '${partName(i)}#$id';
         final aid = attr('aid');
@@ -262,7 +311,10 @@ class Kf8Book {
       for (final e in ncx.entries)
         NavPoint(
           ncx.cncx[e.tags[3]?.first] ?? '',
-          (e.tags[6] != null && e.tags[6]!.length >= 2 ? resolvePos(e.tags[6]![0], e.tags[6]![1]) : null) ?? partName(0),
+          (e.tags[6] != null && e.tags[6]!.length >= 2
+                  ? resolvePos(e.tags[6]![0], e.tags[6]![1])
+                  : null) ??
+              partName(0),
           e.tags[4]?.first ?? 0,
         ),
     ];
@@ -282,47 +334,62 @@ final _fontFace = RegExp(r'@font-face\s*\{[^}]*\}', caseSensitive: false);
 class _Rewriter {
   final Kf8Book kf8;
   final EpubWriter w;
-  final Map<int, String?> images = {}; // embed index → href, or null if unusable
+  final Map<int, String?> images =
+      {}; // embed index → href, or null if unusable
   final Map<int, String?> flowNames = {};
   int? coverIndex;
 
   _Rewriter(this.kf8, this.w, this.coverIndex);
 
   String? image(int idx) => images.putIfAbsent(idx, () {
-        final bytes = kf8.book.resource(idx);
-        if (bytes == null) return null;
-        final t = sniffImage(bytes);
-        if (t == null) {
-          final kind = bytes.length >= 4 ? String.fromCharCodes(bytes, 0, 4) : '?';
-          kf8.warnings.add('resource $idx is not an image ($kind); its references were removed');
-          return null;
-        }
-        final href = 'images/img${idx.toString().padLeft(5, '0')}.${t.ext}';
-        w.addImage(href, bytes, cover: idx == coverIndex);
-        return href;
-      });
+    final bytes = kf8.book.resource(idx);
+    if (bytes == null) return null;
+    final t = sniffImage(bytes);
+    if (t == null) {
+      final kind = bytes.length >= 4 ? String.fromCharCodes(bytes, 0, 4) : '?';
+      kf8.warnings.add(
+        'resource $idx is not an image ($kind); its references were removed',
+      );
+      return null;
+    }
+    final href = 'images/img${idx.toString().padLeft(5, '0')}.${t.ext}';
+    w.addImage(href, bytes, cover: idx == coverIndex);
+    return href;
+  });
 
   String? flow(int idx, String? mime) => flowNames.putIfAbsent(idx, () {
-        if (idx <= 0 || idx >= kf8.flows.length) return null;
-        final text = kf8.flowText(idx);
-        final svg = mime == 'image/svg+xml' || (mime == null && text.trimLeft().startsWith(RegExp(r'<(\?xml|svg)')));
-        final href = 'flows/flow${idx.toString().padLeft(3, '0')}.${svg ? 'svg' : 'css'}';
-        final body = rewrite(text, prefix: '../');
-        if (svg) {
-          w.addSvg(href, body);
-        } else {
-          w.addStylesheet(href, _cleanCss(body));
-        }
-        return href;
-      });
+    if (idx <= 0 || idx >= kf8.flows.length) return null;
+    final text = kf8.flowText(idx);
+    final svg =
+        mime == 'image/svg+xml' ||
+        (mime == null && text.trimLeft().startsWith(RegExp(r'<(\?xml|svg)')));
+    final href =
+        'flows/flow${idx.toString().padLeft(3, '0')}.${svg ? 'svg' : 'css'}';
+    final body = rewrite(text, prefix: '../');
+    if (svg) {
+      w.addSvg(href, body);
+    } else {
+      w.addStylesheet(href, _cleanCss(body));
+    }
+    return href;
+  });
 
   /// With [inlineSvg] (a content part, where [prefix] is empty), an `<img>`
   /// whose src is a `kindle:flow:` reference to an SVG flow is replaced by
   /// that flow's markup: an SVG loaded through `<img>` never loads the image
   /// it draws. A flow that is out of range or not SVG is left to the
   /// references below.
-  String rewrite(String s, {String prefix = '', bool inlineSvg = false, String title = ''}) {
-    if (inlineSvg) s = s.replaceAllMapped(_tagRe, (m) => _inlineSvgFlow(m.group(0)!, title) ?? m.group(0)!);
+  String rewrite(
+    String s, {
+    String prefix = '',
+    bool inlineSvg = false,
+    String title = '',
+  }) {
+    if (inlineSvg)
+      s = s.replaceAllMapped(
+        _tagRe,
+        (m) => _inlineSvgFlow(m.group(0)!, title) ?? m.group(0)!,
+      );
     var t = s.replaceAllMapped(_embedRe, (m) {
       final href = image(Kf8Book.b32(m.group(1)!) - 1); // 1-based
       return href == null ? _missing : '$prefix$href';
@@ -332,7 +399,9 @@ class _Rewriter {
       return href == null ? _missing : '$prefix$href';
     });
     t = t.replaceAllMapped(_posRe, (m) {
-      final target = kf8.resolvePos(Kf8Book.b32(m.group(1)!), Kf8Book.b32(m.group(2)!)) ?? Kf8Book.partName(0);
+      final target =
+          kf8.resolvePos(Kf8Book.b32(m.group(1)!), Kf8Book.b32(m.group(2)!)) ??
+          Kf8Book.partName(0);
       return prefix.isEmpty ? target : '$prefix$target';
     });
     return t;
@@ -346,9 +415,15 @@ class _Rewriter {
     final idx = Kf8Book.b32(ref.group(1)!), mime = ref.group(3);
     if (idx <= 0 || idx >= kf8.flows.length) return null;
     final text = kf8.flowText(idx);
-    final svg = mime == 'image/svg+xml' || (mime == null && text.trimLeft().startsWith(RegExp(r'<(\?xml|svg)')));
+    final svg =
+        mime == 'image/svg+xml' ||
+        (mime == null && text.trimLeft().startsWith(RegExp(r'<(\?xml|svg)')));
     if (!svg) return null;
-    final cover = coverIndex != null && _embedRe.allMatches(text).any((e) => Kf8Book.b32(e.group(1)!) - 1 == coverIndex);
+    final cover =
+        coverIndex != null &&
+        _embedRe
+            .allMatches(text)
+            .any((e) => Kf8Book.b32(e.group(1)!) - 1 == coverIndex);
     final markup = rewrite(text);
     // An image that cannot be used would leave a dangling href: leave the tag.
     if (markup.contains(_missing)) return null;
@@ -357,7 +432,10 @@ class _Rewriter {
 
   static String _cleanCss(String css) {
     if (!css.contains(_missing)) return css;
-    final noFonts = css.replaceAllMapped(_fontFace, (m) => m.group(0)!.contains(_missing) ? '' : m.group(0)!);
+    final noFonts = css.replaceAllMapped(
+      _fontFace,
+      (m) => m.group(0)!.contains(_missing) ? '' : m.group(0)!,
+    );
     return noFonts.replaceAll(RegExp('url\\([\'"]?$_missing[\'"]?\\)'), 'none');
   }
 }
@@ -366,22 +444,45 @@ final _tagRe = RegExp(r'<[A-Za-z][^<>]*>');
 final _aidRe = RegExp(r'''\said=(['"])([^'"]*)\1''');
 final _imgTagRe = RegExp(r'^<img\b', caseSensitive: false);
 final _svgRootRe = RegExp(r'''<svg(?=[\s/>])(?:[^>"']|"[^"]*"|'[^']*')*>''');
-final _svgNoise = RegExp(r'<\?[\s\S]*?\?>|<!--[\s\S]*?-->|<!DOCTYPE[^>\[]*(?:\[[\s\S]*?\])?\s*>', caseSensitive: false);
-final _a11yAttrRe = RegExp(r'''\s(?:role|aria-label|aria-hidden)\s*=\s*(?:"[^"]*"|'[^']*')''');
+final _svgNoise = RegExp(
+  r'<\?[\s\S]*?\?>|<!--[\s\S]*?-->|<!DOCTYPE[^>\[]*(?:\[[\s\S]*?\])?\s*>',
+  caseSensitive: false,
+);
+final _a11yAttrRe = RegExp(
+  r'''\s(?:role|aria-label|aria-hidden)\s*=\s*(?:"[^"]*"|'[^']*')''',
+);
 final _inlineSvgRe = RegExp(r'<svg[\s/>]');
 
 /// The value of attribute [name] in [tag] as written (still escaped), or null.
 String? _attr(String tag, String name) {
-  final m = RegExp('\\s$name\\s*=\\s*(?:"([^"]*)"|\'([^\']*)\')', caseSensitive: false).firstMatch(tag);
+  final m = RegExp(
+    '\\s$name\\s*=\\s*(?:"([^"]*)"|\'([^\']*)\')',
+    caseSensitive: false,
+  ).firstMatch(tag);
   return m == null ? null : (m.group(1) ?? m.group(2));
 }
 
-String _unesc(String s) => s.replaceAllMapped(RegExp(r'&(#x[0-9A-Fa-f]+|#[0-9]+|amp|lt|gt|quot|apos);'), (m) {
-      final e = m.group(1)!;
-      if (e[0] != '#') return const {'amp': '&', 'lt': '<', 'gt': '>', 'quot': '"', 'apos': "'"}[e]!;
-      final c = int.tryParse(e.substring(e[1] == 'x' ? 2 : 1), radix: e[1] == 'x' ? 16 : 10);
-      return c == null || c <= 0 || c > 0x10FFFF || (c >= 0xD800 && c <= 0xDFFF) ? m.group(0)! : String.fromCharCode(c);
-    });
+String _unesc(String s) => s.replaceAllMapped(
+  RegExp(r'&(#x[0-9A-Fa-f]+|#[0-9]+|amp|lt|gt|quot|apos);'),
+  (m) {
+    final e = m.group(1)!;
+    if (e[0] != '#')
+      return const {
+        'amp': '&',
+        'lt': '<',
+        'gt': '>',
+        'quot': '"',
+        'apos': "'",
+      }[e]!;
+    final c = int.tryParse(
+      e.substring(e[1] == 'x' ? 2 : 1),
+      radix: e[1] == 'x' ? 16 : 10,
+    );
+    return c == null || c <= 0 || c > 0x10FFFF || (c >= 0xD800 && c <= 0xDFFF)
+        ? m.group(0)!
+        : String.fromCharCode(c);
+  },
+);
 
 /// The markup that replaces [imgTag] when its SVG flow ([svg], its `kindle:`
 /// URIs already rewritten) goes inline: the root `<svg>` alone (prolog,
@@ -390,23 +491,37 @@ String _unesc(String s) => s.replaceAllMapped(RegExp(r'&(#x[0-9A-Fa-f]+|#[0-9]+|
 /// accessible name: `alt` when non-empty, else the book [title] for the cover
 /// image ([isCover]), else hidden from assistive technology. Null when [svg]
 /// has no root element, so the caller leaves the tag alone.
-String? svgReplacement(String imgTag, String svg, {required bool isCover, required String title}) {
-  final s = svg.replaceAll(_svgNoise, '').replaceAllMapped(RegExp(r'<(/?)svg:'), (m) => '<${m.group(1)}');
+String? svgReplacement(
+  String imgTag,
+  String svg, {
+  required bool isCover,
+  required String title,
+}) {
+  final s = svg
+      .replaceAll(_svgNoise, '')
+      .replaceAllMapped(RegExp(r'<(/?)svg:'), (m) => '<${m.group(1)}');
   final root = _svgRootRe.firstMatch(s);
   if (root == null) return null;
   final open = root.group(0)!;
   final selfClose = open.endsWith('/>');
   final end = selfClose ? root.end : s.lastIndexOf('</svg>') + '</svg>'.length;
   if (end < root.end) return null;
-  var head = open.substring(0, open.length - (selfClose ? 2 : 1)).replaceAll(_a11yAttrRe, '').trimRight();
-  if (!RegExp(r'\sxmlns\s*=').hasMatch(head)) head += ' xmlns="http://www.w3.org/2000/svg"';
+  var head = open
+      .substring(0, open.length - (selfClose ? 2 : 1))
+      .replaceAll(_a11yAttrRe, '')
+      .trimRight();
+  if (!RegExp(r'\sxmlns\s*=').hasMatch(head))
+    head += ' xmlns="http://www.w3.org/2000/svg"';
   for (final a in const ['id', 'aid']) {
     final v = _attr(imgTag, a);
-    if (v != null && _attr(head, a) == null) head += ' $a="${v.replaceAll('"', '&quot;')}"';
+    if (v != null && _attr(head, a) == null)
+      head += ' $a="${v.replaceAll('"', '&quot;')}"';
   }
   final alt = _attr(imgTag, 'alt');
   final label = (alt != null ? _unesc(alt) : (isCover ? title : '')).trim();
-  head += label.isEmpty ? ' aria-hidden="true"' : ' role="img" aria-label="${esc(label)}"';
+  head += label.isEmpty
+      ? ' aria-hidden="true"'
+      : ' role="img" aria-label="${esc(label)}"';
   return '$head${selfClose ? '/>' : '>'}${s.substring(root.end, selfClose ? root.end : end)}';
 }
 
@@ -414,14 +529,17 @@ String? svgReplacement(String imgTag, String svg, {required bool isCover, requir
 /// element with no id gets `id="aid-N"` (so kindle:pos links still land),
 /// and the aid is removed everywhere.
 String _aidToId(String html) => html.replaceAllMapped(_tagRe, (m) {
-      final tag = m.group(0)!;
-      final aid = _aidRe.firstMatch(tag);
-      if (aid == null) return tag;
-      final hasId = RegExp(r'''\sid=['"]''').hasMatch(tag);
-      return tag.replaceFirst(_aidRe, hasId ? '' : ' id="aid-${aid.group(2)}"');
-    });
+  final tag = m.group(0)!;
+  final aid = _aidRe.firstMatch(tag);
+  if (aid == null) return tag;
+  final hasId = RegExp(r'''\sid=['"]''').hasMatch(tag);
+  return tag.replaceFirst(_aidRe, hasId ? '' : ' id="aid-${aid.group(2)}"');
+});
 
-final _refAttrRe = RegExp(r'''\s(href|src)\s*=\s*(['"])([^'"]*)\2''', caseSensitive: false);
+final _refAttrRe = RegExp(
+  r'''\s(href|src)\s*=\s*(['"])([^'"]*)\2''',
+  caseSensitive: false,
+);
 final _schemeRe = RegExp(r'^[a-zA-Z][a-zA-Z0-9+.-]*:');
 
 /// References that lead nowhere inside the book: a kindle: URI whose target
@@ -429,41 +547,72 @@ final _schemeRe = RegExp(r'^[a-zA-Z][a-zA-Z0-9+.-]*:');
 /// behind (`cover.jpg`, `page-template.xpgt`) that were never in the KF8.
 /// A dangling `<img>` or `<link>` is removed; an `<a>` keeps its text and
 /// loses the href. External URLs and fragment-only links are kept.
-String _dropDangling(String html, bool Function(String path) exists) => html.replaceAllMapped(_tagRe, (m) {
+String _dropDangling(String html, bool Function(String path) exists) => html
+    .replaceAllMapped(_tagRe, (m) {
       final tag = m.group(0)!;
       if (!tag.contains('=')) return tag;
-      final name = RegExp(r'^<([A-Za-z][A-Za-z0-9:-]*)').firstMatch(tag)!.group(1)!.toLowerCase();
+      final name = RegExp(r'^<([A-Za-z][A-Za-z0-9:-]*)')
+          .firstMatch(tag)!
+          .group(1)!
+          .toLowerCase();
       var out = tag;
       for (final a in _refAttrRe.allMatches(tag)) {
         final v = a.group(3)!.trim();
-        final dangling = v.contains(_missing) ||
-            (v.isNotEmpty && !v.startsWith('#') && !_schemeRe.hasMatch(v) && !exists(resolveHref('', v)));
+        final dangling =
+            v.contains(_missing) ||
+            (v.isNotEmpty &&
+                !v.startsWith('#') &&
+                !_schemeRe.hasMatch(v) &&
+                !exists(resolveHref('', v)));
         if (!dangling) continue;
         if (name == 'img' || name == 'link') return '';
         out = out.replaceFirst(a.group(0)!, '');
       }
       return out;
-    }).replaceAll(RegExp('url\\([\'"]?$_missing[\'"]?\\)'), 'none').replaceAll(_missing, '');
+    })
+    .replaceAll(RegExp('url\\([\'"]?$_missing[\'"]?\\)'), 'none')
+    .replaceAll(_missing, '');
 
 /// KF8 → EPUB 3 into [w]. Returns the TOC; warnings go on the book.
-List<NavPoint> kf8ToEpub(MobiFile book, EpubWriter w, {required BookMetadata meta}) {
+List<NavPoint> kf8ToEpub(
+  MobiFile book,
+  EpubWriter w, {
+  required BookMetadata meta,
+}) {
   final kf8 = Kf8Book(book);
   final cover = book.coverImage();
   final rw = _Rewriter(kf8, w, cover?.$1);
   final lang = cleanLanguage(meta.language) ?? 'und';
-  final parts = {for (var i = 0; i < kf8.sections.length; i++) Kf8Book.partName(i)};
+  final parts = {
+    for (var i = 0; i < kf8.sections.length; i++) Kf8Book.partName(i),
+  };
   bool exists(String p) => parts.contains(p) || w.has(p);
   final docs = <String>[];
   for (var i = 0; i < kf8.sections.length; i++) {
-    var part = _dropDangling(_aidToId(rw.rewrite(kf8.partHtml(i), inlineSvg: true, title: meta.title)), exists);
+    var part = _dropDangling(
+      _aidToId(rw.rewrite(kf8.partHtml(i), inlineSvg: true, title: meta.title)),
+      exists,
+    );
     try {
       XmlDocument.parse(part);
     } on XmlException catch (e) {
       // Not well-formed after the splice: rebuild it from the body through
       // the html5 parser, keeping its stylesheets.
-      kf8.warnings.add('${Kf8Book.partName(i)} was not well-formed XML (${e.message}); rebuilt from HTML');
-      final css = [for (final m in RegExp(r'''<link[^>]+href=['"]([^'"]+\.css)['"]''').allMatches(part)) m.group(1)!];
-      final body = RegExp(r'<body[^>]*>([\s\S]*?)(</body>|$)', caseSensitive: false).firstMatch(part)?.group(1) ?? part;
+      kf8.warnings.add(
+        '${Kf8Book.partName(i)} was not well-formed XML (${e.message}); rebuilt from HTML',
+      );
+      final css = [
+        for (final m in RegExp(
+          r'''<link[^>]+href=['"]([^'"]+\.css)['"]''',
+        ).allMatches(part))
+          m.group(1)!,
+      ];
+      final body =
+          RegExp(
+            r'<body[^>]*>([\s\S]*?)(</body>|$)',
+            caseSensitive: false,
+          ).firstMatch(part)?.group(1) ??
+          part;
       part = xhtmlPage(meta.title, htmlToXhtmlBody(body), lang: lang, css: css);
     }
     docs.add(part);
@@ -478,13 +627,19 @@ List<NavPoint> kf8ToEpub(MobiFile book, EpubWriter w, {required BookMetadata met
     final file = href.substring(0, hash);
     final target = file.isEmpty ? self : _partIndex(file);
     if (target == null || target < 0 || target >= docs.length) return href;
-    return ids[target].contains(href.substring(hash + 1)) ? href : Kf8Book.partName(target);
+    return ids[target].contains(href.substring(hash + 1))
+        ? href
+        : Kf8Book.partName(target);
   }
 
   for (var i = 0; i < docs.length; i++) {
     final doc = _mapLinks(docs[i], (href) => fix(href, i));
     // EPUB 3: a content document with an inline <svg> declares `svg`.
-    w.addDocument(Kf8Book.partName(i), doc, properties: _inlineSvgRe.hasMatch(doc) ? 'svg' : null);
+    w.addDocument(
+      Kf8Book.partName(i),
+      doc,
+      properties: _inlineSvgRe.hasMatch(doc) ? 'svg' : null,
+    );
   }
   if (cover != null && !w.hasCover) {
     final href = rw.images[cover.$1];
@@ -497,7 +652,9 @@ List<NavPoint> kf8ToEpub(MobiFile book, EpubWriter w, {required BookMetadata met
   }
   List<NavPoint> toc;
   try {
-    toc = [for (final p in kf8.toc()) NavPoint(p.label, fix(p.href, -1), p.depth)];
+    toc = [
+      for (final p in kf8.toc()) NavPoint(p.label, fix(p.href, -1), p.depth),
+    ];
   } on ImportException catch (e) {
     kf8.warnings.add('KF8 table of contents unreadable (${e.message})');
     toc = [];
@@ -510,9 +667,9 @@ final _idAttrRe = RegExp(r'''\sid\s*=\s*(['"])([^'"]*)\1''');
 final _hrefAttrRe = RegExp(r'''(\shref\s*=\s*)(['"])([^'"]*)\2''');
 
 Set<String> _idsOf(String doc) => {
-      for (final t in _tagRe.allMatches(doc))
-        if (_idAttrRe.firstMatch(t.group(0)!) case final m?) m.group(2)!,
-    };
+  for (final t in _tagRe.allMatches(doc))
+    if (_idAttrRe.firstMatch(t.group(0)!) case final m?) m.group(2)!,
+};
 
 int? _partIndex(String file) {
   final m = RegExp(r'^part(\d{4})\.xhtml$').firstMatch(file);
@@ -520,8 +677,12 @@ int? _partIndex(String file) {
 }
 
 /// [doc] with the href of every `<a>` passed through [f].
-String _mapLinks(String doc, String Function(String href) f) => doc.replaceAllMapped(_tagRe, (t) {
+String _mapLinks(String doc, String Function(String href) f) =>
+    doc.replaceAllMapped(_tagRe, (t) {
       final tag = t.group(0)!;
       if (!RegExp(r'^<a\s', caseSensitive: false).hasMatch(tag)) return tag;
-      return tag.replaceFirstMapped(_hrefAttrRe, (m) => '${m.group(1)}${m.group(2)}${f(m.group(3)!)}${m.group(2)}');
+      return tag.replaceFirstMapped(
+        _hrefAttrRe,
+        (m) => '${m.group(1)}${m.group(2)}${f(m.group(3)!)}${m.group(2)}',
+      );
     });

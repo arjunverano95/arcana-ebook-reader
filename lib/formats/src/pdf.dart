@@ -47,11 +47,23 @@ class _Lexer {
   final bool partial;
   _Lexer(this.b, this.p, {this.partial = false});
 
-  Never _eof() => partial ? throw _NeedMore() : corrupt('PDF object runs past the end of the file', detected: 'pdf');
+  Never _eof() => partial
+      ? throw _NeedMore()
+      : corrupt('PDF object runs past the end of the file', detected: 'pdf');
 
-  static bool _ws(int c) => c == 0 || c == 9 || c == 10 || c == 12 || c == 13 || c == 32;
+  static bool _ws(int c) =>
+      c == 0 || c == 9 || c == 10 || c == 12 || c == 13 || c == 32;
   static bool _delim(int c) =>
-      c == 0x28 || c == 0x29 || c == 0x3C || c == 0x3E || c == 0x5B || c == 0x5D || c == 0x7B || c == 0x7D || c == 0x2F || c == 0x25;
+      c == 0x28 ||
+      c == 0x29 ||
+      c == 0x3C ||
+      c == 0x3E ||
+      c == 0x5B ||
+      c == 0x5D ||
+      c == 0x7B ||
+      c == 0x7D ||
+      c == 0x2F ||
+      c == 0x25;
 
   void skip() {
     while (p < b.length) {
@@ -111,7 +123,8 @@ class _Lexer {
             return d;
           }
           final k = value(depth + 1);
-          if (k is! PdfName) corrupt('PDF dictionary key is not a name', detected: 'pdf');
+          if (k is! PdfName)
+            corrupt('PDF dictionary key is not a name', detected: 'pdf');
           d[k.v] = value(depth + 1);
         }
       }
@@ -134,12 +147,20 @@ class _Lexer {
     if (c == 0x2F) {
       p++;
       final raw = _token();
-      return PdfName(raw.contains('#')
-          ? raw.replaceAllMapped(RegExp(r'#([0-9A-Fa-f]{2})'), (m) => String.fromCharCode(int.parse(m.group(1)!, radix: 16)))
-          : raw);
+      return PdfName(
+        raw.contains('#')
+            ? raw.replaceAllMapped(
+                RegExp(r'#([0-9A-Fa-f]{2})'),
+                (m) => String.fromCharCode(int.parse(m.group(1)!, radix: 16)),
+              )
+            : raw,
+      );
     }
     if (c == 0x29 || c == 0x3E || c == 0x5D || c == 0x7B || c == 0x7D) {
-      corrupt('unexpected "${String.fromCharCode(c)}" in a PDF object', detected: 'pdf');
+      corrupt(
+        'unexpected "${String.fromCharCode(c)}" in a PDF object',
+        detected: 'pdf',
+      );
     }
     final t = _token();
     if (t.isEmpty) corrupt('empty PDF token', detected: 'pdf');
@@ -157,7 +178,12 @@ class _Lexer {
     }
     final d = double.tryParse(t);
     if (d != null) return d;
-    return switch (t) { 'true' => true, 'false' => false, 'null' => null, _ => _Keyword(t) };
+    return switch (t) {
+      'true' => true,
+      'false' => false,
+      'null' => null,
+      _ => _Keyword(t),
+    };
   }
 
   Uint8List _hex() {
@@ -169,7 +195,11 @@ class _Lexer {
       final c = b[p++];
       if (c == 0x3E) break;
       if (_ws(c)) continue;
-      final v = c >= 0x30 && c <= 0x39 ? c - 0x30 : (c | 0x20) >= 0x61 && (c | 0x20) <= 0x66 ? (c | 0x20) - 0x57 : -1;
+      final v = c >= 0x30 && c <= 0x39
+          ? c - 0x30
+          : (c | 0x20) >= 0x61 && (c | 0x20) <= 0x66
+          ? (c | 0x20) - 0x57
+          : -1;
       if (v < 0) corrupt('bad character in a PDF hex string', detected: 'pdf');
       if (hi == null) {
         hi = v;
@@ -210,7 +240,11 @@ class _Lexer {
           default:
             if (e >= 0x30 && e <= 0x37) {
               var v = e - 0x30;
-              for (var k = 0; k < 2 && p < b.length && b[p] >= 0x30 && b[p] <= 0x37; k++) {
+              for (
+                var k = 0;
+                k < 2 && p < b.length && b[p] >= 0x30 && b[p] <= 0x37;
+                k++
+              ) {
                 v = v * 8 + b[p++] - 0x30;
               }
               out.addByte(v & 0xFF);
@@ -234,11 +268,46 @@ class _Lexer {
 
 /// PDFDocEncoding (ISO 32000-1 Annex D) where it differs from Latin-1.
 const _pdfDoc = {
-  0x18: 0x02D8, 0x19: 0x02C7, 0x1A: 0x02C6, 0x1B: 0x02D9, 0x1C: 0x02DD, 0x1D: 0x02DB, 0x1E: 0x02DA, 0x1F: 0x02DC,
-  0x80: 0x2022, 0x81: 0x2020, 0x82: 0x2021, 0x83: 0x2026, 0x84: 0x2014, 0x85: 0x2013, 0x86: 0x0192, 0x87: 0x2044,
-  0x88: 0x2039, 0x89: 0x203A, 0x8A: 0x2212, 0x8B: 0x2030, 0x8C: 0x201E, 0x8D: 0x201C, 0x8E: 0x201D, 0x8F: 0x2018,
-  0x90: 0x2019, 0x91: 0x201A, 0x92: 0x2122, 0x93: 0xFB01, 0x94: 0xFB02, 0x95: 0x0141, 0x96: 0x0152, 0x97: 0x0160,
-  0x98: 0x0178, 0x99: 0x017D, 0x9A: 0x0131, 0x9B: 0x0142, 0x9C: 0x0153, 0x9D: 0x0161, 0x9E: 0x017E, 0xA0: 0x20AC,
+  0x18: 0x02D8,
+  0x19: 0x02C7,
+  0x1A: 0x02C6,
+  0x1B: 0x02D9,
+  0x1C: 0x02DD,
+  0x1D: 0x02DB,
+  0x1E: 0x02DA,
+  0x1F: 0x02DC,
+  0x80: 0x2022,
+  0x81: 0x2020,
+  0x82: 0x2021,
+  0x83: 0x2026,
+  0x84: 0x2014,
+  0x85: 0x2013,
+  0x86: 0x0192,
+  0x87: 0x2044,
+  0x88: 0x2039,
+  0x89: 0x203A,
+  0x8A: 0x2212,
+  0x8B: 0x2030,
+  0x8C: 0x201E,
+  0x8D: 0x201C,
+  0x8E: 0x201D,
+  0x8F: 0x2018,
+  0x90: 0x2019,
+  0x91: 0x201A,
+  0x92: 0x2122,
+  0x93: 0xFB01,
+  0x94: 0xFB02,
+  0x95: 0x0141,
+  0x96: 0x0152,
+  0x97: 0x0160,
+  0x98: 0x0178,
+  0x99: 0x017D,
+  0x9A: 0x0131,
+  0x9B: 0x0142,
+  0x9C: 0x0153,
+  0x9D: 0x0161,
+  0x9E: 0x017E,
+  0xA0: 0x20AC,
 };
 
 /// A PDF text string: UTF-16BE or UTF-8 with a BOM, else PDFDocEncoding.
@@ -250,9 +319,14 @@ String pdfText(Uint8List b) {
   } else if (b.length >= 3 && b[0] == 0xEF && b[1] == 0xBB && b[2] == 0xBF) {
     s = utf8.decode(Uint8List.sublistView(b, 3), allowMalformed: true);
   } else {
-    s = String.fromCharCodes([for (final c in b) _pdfDoc[c] ?? (c == 0x9F || c == 0xAD ? 0xFFFD : c)]);
+    s = String.fromCharCodes([
+      for (final c in b) _pdfDoc[c] ?? (c == 0x9F || c == 0xAD ? 0xFFFD : c),
+    ]);
   }
-  return s.replaceAll(RegExp(r'[\x00-\x08\x0B\x0C\x0E-\x1F]'), '').replaceAll(RegExp(r'\s+'), ' ').trim();
+  return s
+      .replaceAll(RegExp(r'[\x00-\x08\x0B\x0C\x0E-\x1F]'), '')
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim();
 }
 
 class _Stream {
@@ -290,19 +364,21 @@ class PdfFile {
 
   /// `N G obj <value> [stream]` at [offset].
   Object? objectAt(int offset, {int? expect}) => _parseAt(offset, (l) {
-        final n = l.intToken(), g = l.intToken();
-        if (n == null || g == null || l.keyword() != 'obj') corrupt('no object at offset $offset', detected: 'pdf');
-        if (expect != null && n != expect) corrupt('xref points object $expect at object $n', detected: 'pdf');
-        final v = l.value();
-        final save = l.p;
-        if (v is Map<String, Object?> && l.keyword() == 'stream') {
-          if (l.p < l.b.length && l.b[l.p] == 0x0D) l.p++;
-          if (l.p < l.b.length && l.b[l.p] == 0x0A) l.p++;
-          return _Stream(v, offset + l.p);
-        }
-        l.p = save;
-        return v;
-      });
+    final n = l.intToken(), g = l.intToken();
+    if (n == null || g == null || l.keyword() != 'obj')
+      corrupt('no object at offset $offset', detected: 'pdf');
+    if (expect != null && n != expect)
+      corrupt('xref points object $expect at object $n', detected: 'pdf');
+    final v = l.value();
+    final save = l.p;
+    if (v is Map<String, Object?> && l.keyword() == 'stream') {
+      if (l.p < l.b.length && l.b[l.p] == 0x0D) l.p++;
+      if (l.p < l.b.length && l.b[l.p] == 0x0A) l.p++;
+      return _Stream(v, offset + l.p);
+    }
+    l.p = save;
+    return v;
+  });
 
   Object? resolve(Object? v, [int depth = 0]) {
     if (v is! PdfRef) return v;
@@ -316,14 +392,19 @@ class PdfFile {
 
   Uint8List _streamData(_Stream s) {
     final len = resolve(s.dict['Length']);
-    if (len is! int || len < 0) corrupt('PDF stream has no usable /Length', detected: 'pdf');
+    if (len is! int || len < 0)
+      corrupt('PDF stream has no usable /Length', detected: 'pdf');
     if (len > _maxStream) tooLarge('PDF stream of $len bytes');
     final raw = src.read(s.dataOffset, len, what: 'PDF stream');
     final f = s.dict['Filter'];
     final filters = f == null ? const [] : (f is List ? f : [f]);
     if (filters.isEmpty) return raw;
     if (filters.length != 1 || filters.first != const PdfName('FlateDecode')) {
-      throw ImportException(ImportErrorKind.unsupportedCompression, 'PDF stream filter $filters', detected: 'pdf');
+      throw ImportException(
+        ImportErrorKind.unsupportedCompression,
+        'PDF stream filter $filters',
+        detected: 'pdf',
+      );
     }
     Uint8List out;
     try {
@@ -337,14 +418,22 @@ class PdfFile {
       final cols = parms is Map ? (resolve(parms['Columns']) as int? ?? 1) : 1;
       out = _png(out, cols);
     } else if (pred is int && pred > 1) {
-      throw ImportException(ImportErrorKind.unsupportedCompression, 'PDF predictor $pred', detected: 'pdf');
+      throw ImportException(
+        ImportErrorKind.unsupportedCompression,
+        'PDF predictor $pred',
+        detected: 'pdf',
+      );
     }
     return out;
   }
 
   static Uint8List _png(Uint8List d, int cols) {
     final row = cols + 1;
-    if (cols <= 0 || d.length % row != 0) corrupt('PDF PNG-predicted data does not fit $cols columns', detected: 'pdf');
+    if (cols <= 0 || d.length % row != 0)
+      corrupt(
+        'PDF PNG-predicted data does not fit $cols columns',
+        detected: 'pdf',
+      );
     final rows = d.length ~/ row;
     final out = Uint8List(rows * cols);
     for (var r = 0; r < rows; r++) {
@@ -368,25 +457,37 @@ class PdfFile {
   }
 
   static int _paeth(int a, int b, int c) {
-    final p = a + b - c, pa = (p - a).abs(), pb = (p - b).abs(), pc = (p - c).abs();
+    final p = a + b - c,
+        pa = (p - a).abs(),
+        pb = (p - b).abs(),
+        pc = (p - c).abs();
     return pa <= pb && pa <= pc ? a : (pb <= pc ? b : c);
   }
 
   Object? _fromObjStm(int stm, int index) {
-    final cached = _objStmCache[stm] ?? () {
-      final off = _offsets[stm];
-      if (off == null) corrupt('PDF object stream $stm is missing', detected: 'pdf');
-      final s = objectAt(off, expect: stm);
-      if (s is! _Stream) corrupt('PDF object $stm is not an object stream', detected: 'pdf');
-      final data = _streamData(s);
-      final n = resolve(s.dict['N']), first = resolve(s.dict['First']);
-      if (n is! int || first is! int || first > data.length) corrupt('PDF object stream $stm has a bad header', detected: 'pdf');
-      final l = _Lexer(data, 0);
-      final pairs = [for (var i = 0; i < n; i++) (l.intToken() ?? -1, l.intToken() ?? -1)];
-      return _objStmCache[stm] = (data, pairs, first);
-    }();
+    final cached =
+        _objStmCache[stm] ??
+        () {
+          final off = _offsets[stm];
+          if (off == null)
+            corrupt('PDF object stream $stm is missing', detected: 'pdf');
+          final s = objectAt(off, expect: stm);
+          if (s is! _Stream)
+            corrupt('PDF object $stm is not an object stream', detected: 'pdf');
+          final data = _streamData(s);
+          final n = resolve(s.dict['N']), first = resolve(s.dict['First']);
+          if (n is! int || first is! int || first > data.length)
+            corrupt('PDF object stream $stm has a bad header', detected: 'pdf');
+          final l = _Lexer(data, 0);
+          final pairs = [
+            for (var i = 0; i < n; i++)
+              (l.intToken() ?? -1, l.intToken() ?? -1),
+          ];
+          return _objStmCache[stm] = (data, pairs, first);
+        }();
     final (data, pairs, first) = cached;
-    if (index < 0 || index >= pairs.length) corrupt('PDF object stream $stm has no entry $index', detected: 'pdf');
+    if (index < 0 || index >= pairs.length)
+      corrupt('PDF object stream $stm has no entry $index', detected: 'pdf');
     return _Lexer(data, first + pairs[index].$2).value();
   }
 
@@ -396,17 +497,23 @@ class PdfFile {
     final tailStart = src.length > 4096 ? src.length - 4096 : 0;
     final tail = src.readUpTo(tailStart, 4096);
     if (lastIndexOfBytes(tail, '%%EOF'.codeUnits) < 0) {
-      truncated('PDF has no %%EOF marker at its end (the file was cut short?)', detected: 'pdf');
+      truncated(
+        'PDF has no %%EOF marker at its end (the file was cut short?)',
+        detected: 'pdf',
+      );
     }
     final sx = lastIndexOfBytes(tail, 'startxref'.codeUnits);
     try {
       if (sx < 0) corrupt('PDF has no startxref', detected: 'pdf');
       final start = _Lexer(tail, sx + 9).intToken();
-      if (start == null || start <= 0 || start >= src.length) corrupt('PDF startxref $start is outside the file', detected: 'pdf');
+      if (start == null || start <= 0 || start >= src.length)
+        corrupt('PDF startxref $start is outside the file', detected: 'pdf');
       _readXrefChain(start);
       if (trailer == null) corrupt('PDF has no trailer', detected: 'pdf');
     } on ImportException catch (e) {
-      if (e.kind != ImportErrorKind.corrupt && e.kind != ImportErrorKind.truncated && e.kind != ImportErrorKind.unsupportedCompression) {
+      if (e.kind != ImportErrorKind.corrupt &&
+          e.kind != ImportErrorKind.truncated &&
+          e.kind != ImportErrorKind.unsupportedCompression) {
         rethrow;
       }
       _offsets.clear();
@@ -414,7 +521,9 @@ class PdfFile {
       trailer = null;
       _scan();
       repaired = true;
-      warnings.add('PDF cross-reference table is damaged (${e.message}); objects were found by scanning');
+      warnings.add(
+        'PDF cross-reference table is damaged (${e.message}); objects were found by scanning',
+      );
     }
   }
 
@@ -422,7 +531,8 @@ class PdfFile {
     final seen = <int>{};
     int? next = start;
     while (next != null && seen.add(next)) {
-      if (seen.length > 256) corrupt('PDF xref chain is too long', detected: 'pdf');
+      if (seen.length > 256)
+        corrupt('PDF xref chain is too long', detected: 'pdf');
       final at = next;
       final isTable = _parseAt(at, (l) {
         l.skip();
@@ -452,47 +562,66 @@ class PdfFile {
         final first = l.intToken();
         if (first == null) {
           final k = l.keyword();
-          if (k != 'trailer') corrupt('PDF xref table has no trailer', detected: 'pdf');
+          if (k != 'trailer')
+            corrupt('PDF xref table has no trailer', detected: 'pdf');
           return (-1, 0, l.p);
         }
         final count = l.intToken();
-        if (count == null || count < 0 || count > 10000000) corrupt('bad PDF xref subsection', detected: 'pdf');
+        if (count == null || count < 0 || count > 10000000)
+          corrupt('bad PDF xref subsection', detected: 'pdf');
         return (first, count, l.p);
       });
       pos += used;
       if (first < 0) break;
-      final want = count * 20 + 64; // entries are 20 bytes; slack for sloppy writers
-      final body = src.read(pos, want > src.length - pos ? src.length - pos : want, what: 'PDF xref table');
+      final want =
+          count * 20 + 64; // entries are 20 bytes; slack for sloppy writers
+      final body = src.read(
+        pos,
+        want > src.length - pos ? src.length - pos : want,
+        what: 'PDF xref table',
+      );
       final l = _Lexer(body, 0);
       for (var i = 0; i < count; i++) {
         final off = l.intToken(), gen = l.intToken(), kind = l.keyword();
-        if (off == null || gen == null || (kind != 'n' && kind != 'f')) corrupt('bad PDF xref entry ${first + i}', detected: 'pdf');
-        if (kind == 'n' && !_offsets.containsKey(first + i) && !_compressed.containsKey(first + i)) _offsets[first + i] = off;
+        if (off == null || gen == null || (kind != 'n' && kind != 'f'))
+          corrupt('bad PDF xref entry ${first + i}', detected: 'pdf');
+        if (kind == 'n' &&
+            !_offsets.containsKey(first + i) &&
+            !_compressed.containsKey(first + i))
+          _offsets[first + i] = off;
       }
       pos += l.p;
     }
     return _parseAt(pos, (l) {
       final d = l.value();
-      if (d is! Map<String, Object?>) corrupt('PDF trailer is not a dictionary', detected: 'pdf');
+      if (d is! Map<String, Object?>)
+        corrupt('PDF trailer is not a dictionary', detected: 'pdf');
       return d;
     });
   }
 
   Map<String, Object?> _xrefStream(int at) {
     final s = objectAt(at);
-    if (s is! _Stream || s.dict['Type'] != const PdfName('XRef')) corrupt('PDF startxref points at no xref', detected: 'pdf');
+    if (s is! _Stream || s.dict['Type'] != const PdfName('XRef'))
+      corrupt('PDF startxref points at no xref', detected: 'pdf');
     final w = s.dict['W'];
-    if (w is! List || w.length != 3 || w.any((x) => x is! int || x < 0 || x > 8)) corrupt('PDF xref stream has a bad /W', detected: 'pdf');
+    if (w is! List ||
+        w.length != 3 ||
+        w.any((x) => x is! int || x < 0 || x > 8))
+      corrupt('PDF xref stream has a bad /W', detected: 'pdf');
     final ws = w.cast<int>();
     final size = s.dict['Size'];
-    final index = s.dict['Index'] is List ? (s.dict['Index'] as List).cast<Object?>() : [0, size];
+    final index = s.dict['Index'] is List
+        ? (s.dict['Index'] as List).cast<Object?>()
+        : [0, size];
     final data = _streamData(s);
     final rec = ws[0] + ws[1] + ws[2];
     if (rec == 0) corrupt('PDF xref stream has empty records', detected: 'pdf');
     var p = 0;
     int field(int width, int dflt) {
       if (width == 0) return dflt;
-      if (p + width > data.length) corrupt('PDF xref stream data is short', detected: 'pdf');
+      if (p + width > data.length)
+        corrupt('PDF xref stream data is short', detected: 'pdf');
       var v = 0;
       for (var k = 0; k < width; k++) {
         v = v * 256 + data[p++];
@@ -502,7 +631,8 @@ class PdfFile {
 
     for (var i = 0; i + 1 < index.length; i += 2) {
       final first = index[i], count = index[i + 1];
-      if (first is! int || count is! int) corrupt('PDF xref stream has a bad /Index', detected: 'pdf');
+      if (first is! int || count is! int)
+        corrupt('PDF xref stream has a bad /Index', detected: 'pdf');
       for (var k = 0; k < count; k++) {
         final type = field(ws[0], 1), a = field(ws[1], 0), b = field(ws[2], 0);
         final n = first + k;
@@ -524,7 +654,10 @@ class PdfFile {
     for (var off = 0; off < src.length; off += chunk) {
       final text = latin1.decode(src.readUpTo(off, chunk + 64));
       for (final m in obj.allMatches(text)) {
-        final at = off + m.start + (m.group(0)!.length - m.group(0)!.trimLeft().length);
+        final at =
+            off +
+            m.start +
+            (m.group(0)!.length - m.group(0)!.trimLeft().length);
         if (m.start >= chunk) continue; // the overlap belongs to the next chunk
         _offsets[int.parse(m.group(1)!)] = at;
       }
@@ -539,28 +672,40 @@ class PdfFile {
         t = text.indexOf('trailer', t + 7);
       }
       if (catalog == null) {
-        final c = RegExp(r'(\d{1,10})\s+\d{1,5}\s+obj\s*<<[^>]{0,200}/Type\s*/Catalog').firstMatch(text);
+        final c = RegExp(
+          r'(\d{1,10})\s+\d{1,5}\s+obj\s*<<[^>]{0,200}/Type\s*/Catalog',
+        ).firstMatch(text);
         if (c != null) catalog = int.parse(c.group(1)!);
       }
     }
     if (lastTrailer == null && catalog == null) {
-      corrupt('PDF has no readable cross-reference table, trailer or catalog', detected: 'pdf');
+      corrupt(
+        'PDF has no readable cross-reference table, trailer or catalog',
+        detected: 'pdf',
+      );
     }
     trailer = lastTrailer ?? {'Root': PdfRef(catalog!, 0)};
   }
 }
 
-BookMetadata inspectPdf(FileSource src, {required String fallbackTitle, required List<String> warnings}) {
+BookMetadata inspectPdf(
+  FileSource src, {
+  required String fallbackTitle,
+  required List<String> warnings,
+}) {
   final pdf = PdfFile(src, warnings)..load();
   final t = pdf.trailer!;
   String? title;
   final authors = <String>[];
   if (t['Encrypt'] != null) {
-    warnings.add('PDF is encrypted; its title and author cannot be read without decrypting');
+    warnings.add(
+      'PDF is encrypted; its title and author cannot be read without decrypting',
+    );
   } else {
     final info = _safe(() => pdf.resolve(t['Info']));
     if (info is Map<String, Object?>) {
-      final ti = _safe(() => pdf.resolve(info['Title'])), au = _safe(() => pdf.resolve(info['Author']));
+      final ti = _safe(() => pdf.resolve(info['Title'])),
+          au = _safe(() => pdf.resolve(info['Author']));
       if (ti is Uint8List) title = pdfText(ti);
       if (au is Uint8List) {
         final a = pdfText(au);

@@ -11,5 +11,7 @@ library;
 
 export 'registry.dart' show convertedPathFor, converterVersion;
 export 'src/errors.dart' show ImportErrorKind, ImportException;
-export 'src/model.dart' show BookFormat, BookMetadata, ImportResult, NavPoint, ReaderKind;
-export 'src/prepare.dart' show detectFormat, prepareImport, prepareImportSync, titleFromFileName;
+export 'src/model.dart'
+    show BookFormat, BookMetadata, ImportResult, NavPoint, ReaderKind;
+export 'src/prepare.dart'
+    show detectFormat, prepareImport, prepareImportSync, titleFromFileName;

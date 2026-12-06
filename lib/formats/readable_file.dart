@@ -25,7 +25,11 @@ Future<String> ensureConverted(
   required Directory outDir,
 }) async {
   if (contentHash != null && converterVersion != null) {
-    final path = convertedPathFor(contentHash, converterVersion, booksDir: outDir.path);
+    final path = convertedPathFor(
+      contentHash,
+      converterVersion,
+      booksDir: outDir.path,
+    );
     if (File(path).existsSync()) return path;
   }
   return (await prepareImport(source, outDir: outDir)).readablePath;

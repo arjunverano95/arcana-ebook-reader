@@ -504,7 +504,9 @@ void main() {
 
   group('stale cfi', () {
     testWidgets('a display error on the cfi falls back to the href, which '
-        'completes ready', (WidgetTester tester) async {
+        'completes ready and saves nothing until the reader acts', (
+      WidgetTester tester,
+    ) async {
       final _Reader reader = _open(
         const ReadingPosition.epub(cfi: _savedCfi, href: _ch2),
       );
@@ -517,13 +519,20 @@ void main() {
       await tester.pump();
 
       expect(reader.ready, isTrue);
+      expect(reader.emitted, isEmpty, reason: 'the saved place is kept');
+
+      await reader.adapter.next();
+      reader.adapter.handleRelocated(_loc(cfi: 'epubcfi(p2)', page: 2));
+      await tester.pump();
+
       expect(reader.emitted.single.position.href, _ch2);
 
       await _close(tester, reader);
     });
 
     testWidgets('a first page in another chapter falls back to the href and '
-        'its page, and emits nothing on the way', (WidgetTester tester) async {
+        'its page, and emits nothing on the way, nor there until the reader '
+        'acts', (WidgetTester tester) async {
       final _Reader reader = _open(
         const ReadingPosition.epub(cfi: _savedCfi, href: _ch2, progression: 1),
       );
@@ -542,6 +551,13 @@ void main() {
       await tester.pump();
 
       expect(reader.ready, isTrue);
+      expect(reader.emitted, isEmpty, reason: 'the saved place is kept');
+
+      // A touch, then the viewer reports the page again.
+      reader.adapter.handleTouchDown(0.5, 0.5);
+      reader.adapter.handleRelocated(_loc(page: 2, pages: 2));
+      await tester.pump();
+
       expect(reader.emitted.single.position.href, _ch2);
       expect(reader.emitted.single.position.progression, 1);
 
@@ -581,9 +597,8 @@ void main() {
       await _close(tester, reader);
     });
 
-    testWidgets('with no href a display error falls back to the start', (
-      WidgetTester tester,
-    ) async {
+    testWidgets('with no href a display error falls back to the start, which '
+        'is never saved as the place', (WidgetTester tester) async {
       final _Reader reader = _open(const ReadingPosition.epub(cfi: _savedCfi));
       reader.adapter.handleDisplayError();
       expect(reader.calls, <String>['display 0']);
@@ -592,6 +607,14 @@ void main() {
       await tester.pump();
 
       expect(reader.ready, isTrue);
+      expect(reader.emitted, isEmpty, reason: 'no 0% over the saved place');
+
+      await reader.adapter.next();
+      reader.adapter.handleRelocated(
+        _loc(cfi: 'epubcfi(p2)', href: _ch1, page: 2, progress: 0.01),
+      );
+      await tester.pump();
+
       expect(reader.emitted.single.position.href, _ch1);
 
       await _close(tester, reader);
@@ -768,7 +791,9 @@ void main() {
     });
 
     testWidgets('a display error during the probe settles on the page '
-        'shown', (WidgetTester tester) async {
+        'shown, and saves it only once the reader acts', (
+      WidgetTester tester,
+    ) async {
       final _Reader reader = _open(position);
 
       reader.adapter.handleRelocated(_loc(cfi: before, page: 3, pages: 10));
@@ -777,6 +802,13 @@ void main() {
 
       expect(reader.ready, isTrue);
       expect(reader.calls, <String>['next']);
+      expect(reader.emitted, isEmpty, reason: 'it may not be the saved page');
+
+      // A touch, then the viewer reports the page shown again.
+      reader.adapter.handleTouchDown(0.5, 0.5);
+      reader.adapter.handleRelocated(_loc(cfi: before, page: 3, pages: 10));
+      await tester.pump();
+
       expect(reader.emitted.single.position.cfi, before);
 
       await _close(tester, reader);
@@ -801,8 +833,8 @@ void main() {
   });
 
   group('restore timeout', () {
-    testWidgets('with nothing on screen after 10 s it shows the href under '
-        'the spinner, not the start', (WidgetTester tester) async {
+    testWidgets('with nothing on screen after 10 s it settles, then shows the '
+        'href, not the start, and saves nothing', (WidgetTester tester) async {
       final _Reader reader = _open(
         const ReadingPosition.epub(cfi: _savedCfi, href: _ch2),
       );
@@ -812,21 +844,21 @@ void main() {
 
       await tester.pump(const Duration(milliseconds: 200));
 
-      expect(reader.ready, isFalse);
+      expect(reader.ready, isTrue);
       expect(reader.calls, <String>['display $_ch2']);
       expect(reader.emitted, isEmpty);
 
+      // The href's page comes after the spinner: it isn't the saved place.
       reader.adapter.handleRelocated(_loc(page: 1));
       await tester.pump();
-      expect(reader.ready, isTrue);
-      expect(reader.emitted.single.position.href, _ch2);
+      expect(reader.emitted, isEmpty);
       expect(reader.errors, isEmpty);
 
       await _close(tester, reader);
     });
 
     testWidgets('toph\'s case: a cfi in a spine item that doesn\'t exist, '
-        'which never relocates, opens at the href', (
+        'which never relocates, settles at 10 s and opens at the href', (
       WidgetTester tester,
     ) async {
       final _Reader reader = _open(
@@ -839,44 +871,41 @@ void main() {
       await tester.pump(const Duration(seconds: 11));
 
       expect(reader.calls, <String>['display h-2']);
-      expect(reader.ready, isFalse);
+      expect(reader.ready, isTrue);
       expect(reader.emitted, isEmpty);
 
       reader.adapter.handleRelocated(_loc(href: 'h-2', page: 1));
       await tester.pump();
 
-      expect(reader.ready, isTrue);
       expect(reader.calls, <String>['display h-2'], reason: 'no display 0');
-      expect(reader.emitted.single.position.href, 'h-2');
+      expect(reader.emitted, isEmpty);
       expect(reader.errors, isEmpty);
 
       await _close(tester, reader);
     });
 
-    testWidgets('when the href never relocates either, it shows the start '
-        'under the spinner, with no load error', (WidgetTester tester) async {
+    testWidgets('when the href shown after the timeout never relocates '
+        'either, nothing more is shown, and there is no load error', (
+      WidgetTester tester,
+    ) async {
       final _Reader reader = _open(
         const ReadingPosition.epub(cfi: _savedCfi, href: _ch2, progression: 0),
       );
       await tester.pump(const Duration(seconds: 11));
+      expect(reader.ready, isTrue);
       await tester.pump(const Duration(seconds: 10));
 
-      expect(reader.calls, <String>['display $_ch2', 'display 0']);
-      expect(reader.ready, isFalse);
+      expect(reader.calls, <String>['display $_ch2'], reason: 'no display 0');
       expect(reader.emitted, isEmpty);
-
-      reader.adapter.handleRelocated(_loc(href: _ch1, progress: 0));
-      await tester.pump();
-
-      expect(reader.ready, isTrue);
-      expect(reader.emitted.single.position.href, _ch1);
       expect(reader.errors, isEmpty);
 
       await _close(tester, reader);
     });
 
-    testWidgets('a stale page then an href that never relocates shows the '
-        'start under the spinner', (WidgetTester tester) async {
+    testWidgets('a stale page then an href that never relocates settles on '
+        'the stale page at 10 s, not the start, and saves nothing', (
+      WidgetTester tester,
+    ) async {
       final _Reader reader = _open(
         const ReadingPosition.epub(cfi: _savedCfi, href: _ch2, progression: 0),
       );
@@ -886,21 +915,157 @@ void main() {
       expect(reader.calls, <String>['display $_ch2']);
       expect(reader.ready, isFalse);
 
-      // The href never relocates: the stale page isn't settled on, the start is.
+      // The href never relocates: the stale page is settled on. Settling with
+      // nothing would show the href again.
       await tester.pump(const Duration(seconds: 11));
-      expect(reader.calls, <String>['display $_ch2', 'display 0']);
-      expect(reader.ready, isFalse);
+      expect(reader.ready, isTrue);
+      expect(reader.calls, <String>['display $_ch2']);
       expect(reader.emitted, isEmpty);
       expect(reader.errors, isEmpty);
 
-      reader.adapter.handleRelocated(_loc(href: _ch1, progress: 0));
+      // The href's page, late: still not the saved place.
+      reader.adapter.handleRelocated(_loc(page: 1));
       await tester.pump();
 
-      expect(reader.ready, isTrue);
-      expect(reader.emitted.single.position.href, _ch1);
+      expect(reader.emitted, isEmpty);
       expect(reader.errors, isEmpty);
 
       await _close(tester, reader);
+    });
+
+    testWidgets('the device case: the first page is in chapter 1 and '
+        'chapter 2 never reports; ready at 10 s on that page, never 0%, and '
+        'nothing saved until the reader acts', (WidgetTester tester) async {
+      // toph's TC4 NEW-A: the Alice page after 9 turns, saved at 10%.
+      const String cfi = 'epubcfi(/6/8!/4/2[pgepubid00004]/16/1:227)';
+      final _Reader reader = _open(
+        const ReadingPosition.epub(
+          cfi: cfi,
+          href: _ch2,
+          progression: 0.25,
+          totalProgression: 0.1,
+        ),
+      );
+      // The chapter before reports first: stale, so the href is shown.
+      reader.adapter.handleRelocated(
+        _loc(
+          cfi: 'epubcfi(/6/6!/4/2/40/1:0)',
+          href: _ch1,
+          page: 5,
+          pages: 5,
+          progress: 0.08,
+        ),
+      );
+      await tester.pump();
+      expect(reader.calls, <String>['display $_ch2']);
+
+      await tester.pump(const Duration(milliseconds: 9900));
+      expect(reader.ready, isFalse);
+
+      await tester.pump(const Duration(milliseconds: 200));
+
+      expect(reader.ready, isTrue);
+      // Settled on the chapter 1 page: nothing more is shown.
+      expect(reader.calls, <String>['display $_ch2']);
+      expect(reader.calls, isNot(contains('display 0')));
+      expect(reader.emitted, isEmpty);
+      expect(reader.errors, isEmpty);
+
+      await reader.adapter.next();
+      reader.adapter.handleRelocated(
+        _loc(
+          cfi: 'epubcfi(/6/8!/4/2[pgepubid00004]/2/1:0)',
+          page: 1,
+          pages: 5,
+          progress: 0.08,
+        ),
+      );
+      await tester.pump();
+
+      expect(reader.calls, <String>['display $_ch2', 'next']);
+      expect(reader.emitted, hasLength(1));
+      expect(reader.emitted.single.position.href, _ch2);
+
+      await _close(tester, reader);
+    });
+
+    final Map<String, Future<void> Function(EpubReaderAdapter)> acts =
+        <String, Future<void> Function(EpubReaderAdapter)>{
+          'a touch down': (EpubReaderAdapter adapter) async {
+            adapter.handleTouchDown(0.5, 0.5);
+          },
+          'next': (EpubReaderAdapter adapter) => adapter.next(),
+          'previous': (EpubReaderAdapter adapter) => adapter.previous(),
+          'a goTo': (EpubReaderAdapter adapter) => adapter.goTo(
+            const ReadingPosition.epub(cfi: 'epubcfi(p2)', href: _ch2),
+          ),
+        };
+    for (final MapEntry<String, Future<void> Function(EpubReaderAdapter)> act
+        in acts.entries) {
+      testWidgets('the cap\'s fallback with nothing reported saves nothing '
+          'until the reader acts: ${act.key}', (WidgetTester tester) async {
+        final _Reader reader = _open(
+          const ReadingPosition.epub(
+            cfi: _savedCfi,
+            href: _ch2,
+            progression: 0.5,
+          ),
+        );
+        await tester.pump(const Duration(seconds: 10));
+
+        expect(reader.ready, isTrue);
+        expect(reader.calls, <String>['display $_ch2']);
+        expect(reader.emitted, isEmpty);
+
+        reader.adapter.handleRelocated(_loc(page: 1));
+        await tester.pump();
+        expect(reader.emitted, isEmpty);
+
+        await act.value(reader.adapter);
+        reader.adapter.handleRelocated(_loc(cfi: 'epubcfi(p2)', page: 2));
+        await tester.pump();
+
+        expect(reader.emitted.single.position.cfi, 'epubcfi(p2)');
+        expect(reader.errors, isEmpty);
+
+        await _close(tester, reader);
+      });
+    }
+
+    testWidgets('leaving while the open is still loading saves nothing, even '
+        'after the clock and a late page', (WidgetTester tester) async {
+      final List<ReadingPosition> saved = <ReadingPosition>[];
+      final PositionSaver saver = PositionSaver(
+        save: (ReadingPosition p) async => saved.add(p),
+      );
+      final _Reader reader = _open(
+        const ReadingPosition.epub(
+          cfi: _savedCfi,
+          href: _ch2,
+          progression: 0.5,
+          totalProgression: 0.4,
+        ),
+      );
+      reader.adapter.progress.listen((ReaderProgress p) {
+        saver.report(p.position);
+      });
+      // A stale first page: the href is shown, and the spinner is still up.
+      reader.adapter.handleRelocated(_loc(href: _ch3, page: 1));
+      await tester.pump(const Duration(seconds: 5));
+      expect(reader.ready, isFalse);
+
+      // Back: the shell saves what is pending, and the reader goes.
+      await saver.flush();
+      reader.adapter.dispose();
+      await tester.pump(const Duration(seconds: 6));
+      reader.adapter.handleRelocated(_loc(page: 5));
+      await tester.pump(const Duration(seconds: 2));
+
+      expect(reader.emitted, isEmpty);
+      expect(saved, isEmpty);
+      expect(reader.calls, <String>['display $_ch2']);
+
+      saver.dispose();
     });
 
     testWidgets('a goTo whose href never shows still settles on the page that '
@@ -919,32 +1084,35 @@ void main() {
       await _close(tester, reader);
     });
 
-    testWidgets('with no href the timeout shows the start under the spinner', (
-      WidgetTester tester,
-    ) async {
+    testWidgets('with no href the timeout settles and shows the start, which '
+        'is never saved as the place', (WidgetTester tester) async {
       final _Reader reader = _open(const ReadingPosition.epub(cfi: _savedCfi));
       await tester.pump(const Duration(seconds: 11));
 
       expect(reader.calls, <String>['display 0']);
-      expect(reader.ready, isFalse);
+      expect(reader.ready, isTrue);
 
       reader.adapter.handleRelocated(_loc(href: _ch1, progress: 0));
       await tester.pump();
 
-      expect(reader.ready, isTrue);
-      expect(reader.emitted.single.position.href, _ch1);
+      expect(reader.emitted, isEmpty, reason: 'no 0% over the saved place');
       expect(reader.errors, isEmpty);
 
       await _close(tester, reader);
     });
 
     testWidgets('when the start never shows either, it settles with nothing '
-        'and no load error', (WidgetTester tester) async {
+        'at 10 s, shows the start once more, and no load error', (
+      WidgetTester tester,
+    ) async {
       final _Reader reader = _open(const ReadingPosition.epub(cfi: _savedCfi));
-      await tester.pump(const Duration(seconds: 11));
+      // With no href, a display error takes the start.
+      reader.adapter.handleDisplayError();
+      expect(reader.calls, <String>['display 0']);
+      await tester.pump(const Duration(milliseconds: 9900));
       expect(reader.ready, isFalse);
 
-      await tester.pump(const Duration(seconds: 10));
+      await tester.pump(const Duration(milliseconds: 200));
 
       expect(reader.ready, isTrue);
       expect(reader.emitted, isEmpty);
@@ -954,7 +1122,8 @@ void main() {
       await _close(tester, reader);
     });
 
-    testWidgets('every fallback restarts the clock', (
+    testWidgets('one clock: the href shown on a display error at 9 s doesn\'t '
+        'extend the open, which settles with nothing at 10 s', (
       WidgetTester tester,
     ) async {
       final _Reader reader = _open(
@@ -963,15 +1132,47 @@ void main() {
       await tester.pump(const Duration(seconds: 9));
       reader.adapter.handleDisplayError();
       expect(reader.calls, <String>['display $_ch2']);
-
-      // 18 s in: the first window is long gone, the href's is not.
-      await tester.pump(const Duration(seconds: 9));
-      expect(reader.calls, <String>['display $_ch2']);
       expect(reader.ready, isFalse);
 
-      await tester.pump(const Duration(seconds: 2));
+      await tester.pump(const Duration(milliseconds: 1100));
+
+      expect(reader.ready, isTrue);
+      // Nothing was reported, so the href is shown again after the spinner.
+      expect(reader.calls, <String>['display $_ch2', 'display $_ch2']);
+      expect(reader.emitted, isEmpty);
+      expect(reader.errors, isEmpty);
+
+      await _close(tester, reader);
+    });
+
+    testWidgets('one clock: the start shown on a display error at 9 s doesn\'t '
+        'extend the open, which settles on the last page at 10 s', (
+      WidgetTester tester,
+    ) async {
+      final _Reader reader = _open(
+        const ReadingPosition.epub(cfi: _savedCfi, href: _ch2),
+      );
+      // Stale: the href is shown.
+      reader.adapter.handleRelocated(_loc(href: _ch3, page: 1));
+      expect(reader.calls, <String>['display $_ch2']);
+      await tester.pump(const Duration(seconds: 9));
+      // The href can't be shown: the start is.
+      reader.adapter.handleDisplayError();
       expect(reader.calls, <String>['display $_ch2', 'display 0']);
       expect(reader.ready, isFalse);
+
+      await tester.pump(const Duration(milliseconds: 1100));
+
+      expect(reader.ready, isTrue);
+      expect(reader.calls, <String>['display $_ch2', 'display 0']);
+      expect(reader.emitted, isEmpty);
+
+      // The start's page, late: never saved as the place.
+      reader.adapter.handleRelocated(_loc(href: _ch1, progress: 0));
+      await tester.pump();
+
+      expect(reader.emitted, isEmpty);
+      expect(reader.errors, isEmpty);
 
       await _close(tester, reader);
     });
@@ -1002,9 +1203,8 @@ void main() {
       await _close(tester, reader);
     });
 
-    testWidgets('with a page on screen after 10 s it settles there', (
-      WidgetTester tester,
-    ) async {
+    testWidgets('with a page on screen after 10 s it settles there, and saves '
+        'nothing until the reader acts', (WidgetTester tester) async {
       final _Reader reader = _open(
         const ReadingPosition.epub(href: _ch2, progression: 0.5),
       );
@@ -1018,6 +1218,13 @@ void main() {
 
       expect(reader.ready, isTrue);
       expect(reader.calls, <String>['next', 'next']);
+      expect(reader.emitted, isEmpty, reason: 'page 2 isn\'t the saved page 5');
+
+      // A touch, then the viewer reports the page again.
+      reader.adapter.handleTouchDown(0.5, 0.5);
+      reader.adapter.handleRelocated(_loc(cfi: 'epubcfi(p2)', page: 2));
+      await tester.pump();
+
       expect(reader.emitted.single.position.cfi, 'epubcfi(p2)');
 
       await _close(tester, reader);
@@ -1032,11 +1239,13 @@ void main() {
       expect(reader.calls, isEmpty);
 
       reader.adapter.handleRendererMounted();
-      await tester.pump(const Duration(seconds: 11));
-      expect(reader.calls, <String>['display 0']);
+      await tester.pump(const Duration(milliseconds: 9900));
       expect(reader.ready, isFalse);
-      await tester.pump(const Duration(seconds: 11));
+      expect(reader.calls, isEmpty);
+
+      await tester.pump(const Duration(milliseconds: 200));
       expect(reader.ready, isTrue);
+      expect(reader.calls, <String>['display 0']);
 
       await _close(tester, reader);
     });
@@ -1893,6 +2102,54 @@ void main() {
         'theme',
       ]);
       expect(reader.navigator.themes.last.foregroundColor, palettes.sepia.text);
+
+      await _close(tester, reader);
+    });
+
+    testWidgets('an open that settles off its target at the timeout doesn\'t '
+        'show the open position again, and ready completes', (
+      WidgetTester tester,
+    ) async {
+      final _Reader reader = await _openWith(tester, settings, initial: saved);
+      expect(reader.calls, <String>['theme', 'relayout']);
+
+      await tester.pump(const Duration(seconds: 11));
+
+      expect(reader.ready, isTrue);
+      // The timeout's href, and no second display of the saved CFI.
+      expect(reader.calls, <String>['theme', 'relayout', 'display $_ch2']);
+      expect(reader.calls, isNot(contains('display $_savedCfi')));
+      expect(reader.emitted, isEmpty);
+      expect(reader.errors, isEmpty);
+
+      await _close(tester, reader);
+    });
+
+    testWidgets('when the open position shown again never reports, ready '
+        'completes at the timeout, and nothing more is saved until the reader '
+        'acts', (WidgetTester tester) async {
+      final _Reader reader = await _openWith(tester, settings, initial: saved);
+      reader.adapter.handleRelocated(_loc(cfi: _savedCfi, page: 5));
+      await tester.pump();
+      expect(reader.calls, <String>['theme', 'relayout', 'display $_savedCfi']);
+      expect(reader.emitted.single.position.cfi, _savedCfi);
+      expect(reader.ready, isFalse);
+
+      await tester.pump(const Duration(seconds: 11));
+
+      expect(reader.ready, isTrue);
+      expect(reader.calls, hasLength(3));
+
+      // A late page from the re-display, which may not be the saved one.
+      reader.adapter.handleRelocated(_loc(cfi: 'epubcfi(drift)', page: 4));
+      await tester.pump();
+      expect(reader.emitted, hasLength(1));
+
+      await reader.adapter.next();
+      reader.adapter.handleRelocated(_loc(cfi: 'epubcfi(p6)', page: 6));
+      await tester.pump();
+      expect(reader.emitted.last.position.cfi, 'epubcfi(p6)');
+      expect(reader.emitted, hasLength(2));
 
       await _close(tester, reader);
     });

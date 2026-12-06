@@ -292,7 +292,9 @@ enum _Phase {
   /// Jumped to a fraction. The next relocation built with locations settles.
   jump,
 
-  /// The target is on screen. Relocations are emitted.
+  /// The target is on screen, or the restore gave up. Relocations are
+  /// emitted, unless the restore landed off its target and the reader hasn't
+  /// acted since.
   settled,
 }
 
@@ -302,6 +304,12 @@ enum _Phase {
 /// [ready]) until that position is on screen or [restoreTimeout] passes, so
 /// the steps on the way never reach the shell's saver. After that it emits
 /// each position the viewer reports once the book's locations exist.
+///
+/// An open that lands anywhere but the saved position (a fallback to the
+/// href or the start, a display error in the probe, or the timeout) emits
+/// nothing until the reader acts: a page turn, a goTo, or a touch. So the
+/// saver keeps the saved place, and an open that never shows a page saves
+/// nothing.
 ///
 /// The renderer calls the public `handle*` methods for the viewer's
 /// callbacks; the tests call them directly.
@@ -327,7 +335,9 @@ class EpubReaderAdapter implements ReaderAdapter {
   final EpubController controller;
 
   /// How long a restore or a [goTo] may take before the adapter settles
-  /// where the reader is.
+  /// where the reader is. There is one clock per restore: the open's starts
+  /// when the renderer is mounted, a goTo's when it is shown, and a fallback
+  /// never restarts it.
   final Duration restoreTimeout;
 
   static const String _start = '0';
@@ -374,6 +384,11 @@ class EpubReaderAdapter implements ReaderAdapter {
   /// The place a run of consecutive settings changes keeps. Anything the
   /// reader does clears it.
   ReadingPosition? _anchor;
+
+  /// Set when a restore that probes (the open's, and the open's re-anchor)
+  /// settles anywhere but its target. Nothing is emitted while it is set.
+  /// Anything the reader does clears it, as it does [_anchor].
+  bool _held = false;
 
   /// The open's settings send and re-anchor, once the first section is on
   /// screen.
@@ -466,12 +481,14 @@ class EpubReaderAdapter implements ReaderAdapter {
   @override
   Future<void> goTo(ReadingPosition position) async {
     _anchor = null;
+    _held = false;
     _show(position, probe: false);
   }
 
   /// Shows [position] the way [goTo] does: a target that can't be shown, or
-  /// a timeout, leaves the reader where it is. With [probe], a CFI that lands
-  /// on the page before is probed as the open's restore does.
+  /// a timeout, leaves the reader where it is. Its clock starts here. With
+  /// [probe], a CFI that lands on the page before is probed as the open's
+  /// restore does, and a landing off the target holds the emits.
   void _show(ReadingPosition position, {required bool probe}) {
     if (_disposed || _failed) return;
     final RestorePlan plan = planRestore(position);
@@ -492,12 +509,14 @@ class EpubReaderAdapter implements ReaderAdapter {
   @override
   Future<void> next() async {
     _anchor = null;
+    _held = false;
     _navigator.next();
   }
 
   @override
   Future<void> previous() async {
     _anchor = null;
+    _held = false;
     _navigator.previous();
   }
 
@@ -579,7 +598,9 @@ class EpubReaderAdapter implements ReaderAdapter {
   /// load (it registers the theme again without it before the first section
   /// renders), so the settings go out now, and that changes the layout. Once
   /// the restore settles, the open position is shown again through the
-  /// restore's probe (see [_reanchor]), and [ready] waits for that.
+  /// restore's probe (see [_reanchor]), and [ready] waits for that. A restore
+  /// that settled off its target (see [_held]) failed to show that position,
+  /// and showing it again would only wait again, so it isn't shown.
   void handleEpubLoaded() {
     if (_disposed || _loaded) return;
     _loaded = true;
@@ -595,7 +616,7 @@ class EpubReaderAdapter implements ReaderAdapter {
       await _applyToViewer(settings, keepPlace: false);
       await _ready.future;
       final ReadingPosition? initial = _initial;
-      if (initial != null) await _reanchor(initial, open: true);
+      if (initial != null && !_held) await _reanchor(initial, open: true);
     } catch (error, stack) {
       _report(error, stack, 'while opening the book at its place');
     } finally {
@@ -875,8 +896,8 @@ class EpubReaderAdapter implements ReaderAdapter {
         }
       case _Phase.probe:
       case _Phase.probeBack:
-        // A page is on screen.
-        _settle(_lastLocation);
+        // A page is on screen, but maybe not the saved one.
+        _settle(_lastLocation, offTarget: true);
       case _Phase.chapter:
       case _Phase.stepping:
       case _Phase.locations:
@@ -892,6 +913,7 @@ class EpubReaderAdapter implements ReaderAdapter {
 
   void handleTouchDown(double x, double y) {
     _anchor = null;
+    _held = false;
     if (_disposed) return;
     _down = (x: x, y: y, at: _now(), inSelection: _selecting.value);
   }
@@ -1027,6 +1049,10 @@ class EpubReaderAdapter implements ReaderAdapter {
     _navigator.toProgressPercentage(total.clamp(0.0, 1.0));
   }
 
+  /// Shows the plan's href, once, and waits for the chapter; after that, the
+  /// start. The clock keeps running: it starts here only when none is, so
+  /// the fallback ends by the restore's own [restoreTimeout]. Whatever it
+  /// settles on is off the target (see [_held]).
   void _fallBackToHref() {
     final String? href = _plan.href;
     if (_hrefFallbackUsed || href == null) {
@@ -1036,13 +1062,17 @@ class EpubReaderAdapter implements ReaderAdapter {
     _hrefFallbackUsed = true;
     _awaitChapter(href);
     _navigator.display(href);
-    _startTimer();
+    if (_restoreTimer == null) _startTimer();
   }
 
+  /// Shows the start, once, on the open; a second time is a load error. A
+  /// goTo, or the open's re-anchor, settles where the reader is instead. The
+  /// clock keeps running, as for [_fallBackToHref], and whatever it settles
+  /// on is off the target.
   void _fallBackToStart() {
     if (!_openRun) {
       // A goTo that failed leaves the reader on the page they were reading.
-      _settle(_lastLocation);
+      _settle(_lastLocation, offTarget: true);
       return;
     }
     if (_startFallbackUsed) {
@@ -1053,7 +1083,7 @@ class EpubReaderAdapter implements ReaderAdapter {
     _plan = const RestorePlan(kind: RestoreKind.start);
     _phase = _Phase.target;
     _navigator.display(_start);
-    _startTimer();
+    if (_restoreTimer == null) _startTimer();
   }
 
   void _startTimer() {
@@ -1066,45 +1096,37 @@ class EpubReaderAdapter implements ReaderAdapter {
     _restoreTimer = null;
   }
 
+  /// The restore, or goTo, took [restoreTimeout]. It settles at once and
+  /// never tries a fallback, so the spinner is up for one clock at most. It
+  /// settles on the last page reported, in the target chapter or not. With
+  /// none, it settles with nothing; on the open it then shows the plan's
+  /// href, or the start when the plan has none, so the reader lands on a
+  /// page if one ever comes. A timeout is never a load error.
   void _onRestoreTimeout() {
     _restoreTimer = null;
     if (_disposed || _failed || _phase == _Phase.settled) return;
     final EpubLocation? here = _lastLocation;
-    // On the open run, a timeout in the chapter phase means nothing in the href
-    // has shown, so whatever is on screen is outside it: take the start.
-    final bool chapterNeverShown =
-        _openRun && _phase == _Phase.chapter && !_startFallbackUsed;
-    if (!chapterNeverShown && (here != null || !_openRun)) {
-      _settle(here);
-      return;
-    }
-    // Nothing usable is on screen, and the spinner stays up while the next
-    // fallback is tried: the href, then the start. A timeout is never a load
-    // error.
-    if (!_startFallbackUsed) {
-      if (_phase == _Phase.target &&
-          _plan.kind == RestoreKind.cfi &&
-          !_hrefFallbackUsed &&
-          _plan.href != null) {
-        _fallBackToHref();
-      } else {
-        _fallBackToStart();
-      }
-      return;
-    }
-    // The start didn't show either: settle, and show the start once more, so
-    // the reader lands on a page if one ever comes.
-    _settle(null);
+    _settle(here, offTarget: true);
+    if (here != null || !_openRun) return;
     try {
-      _navigator.display(_start);
+      _navigator.display(_plan.href ?? _start);
     } catch (error, stack) {
-      _report(error, stack, 'while showing the start after the restore');
+      _report(error, stack, 'while showing the book after the restore');
     }
   }
 
-  void _settle(EpubLocation? location) {
+  /// Ends the restore, or goTo, on [location], or on nothing.
+  ///
+  /// A restore that probes holds its emits (see [_held]) when it settles
+  /// [offTarget] (a timeout, a display error in the probe, or a re-anchor
+  /// whose target can't be shown) or after a fallback. Its target settling,
+  /// the probe's, the steps', and the jump's emit as usual.
+  void _settle(EpubLocation? location, {bool offTarget = false}) {
     _cancelTimer();
     _phase = _Phase.settled;
+    if (_probeRun && (offTarget || _hrefFallbackUsed || _startFallbackUsed)) {
+      _held = true;
+    }
     if (!_ready.isCompleted) _ready.complete();
     if (location != null) _emit(location);
     _wakeSettleWaiter();
@@ -1124,9 +1146,10 @@ class EpubReaderAdapter implements ReaderAdapter {
   /// Emits [location] when its progress is real: it was computed with the
   /// book's locations (DECISION-18), and they have finished loading. While
   /// epub.js generates locations it already has some, but its total is unset
-  /// and every percentage is 0.
+  /// and every percentage is 0. While [_held], nothing is emitted, so the
+  /// saver keeps the last place.
   void _emit(EpubLocation location) {
-    if (!_isReal(location)) return;
+    if (_held || !_isReal(location)) return;
     final String? href = location.href;
     _send(
       ReaderProgress(

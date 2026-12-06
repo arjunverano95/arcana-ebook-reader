@@ -1,9 +1,26 @@
 import 'package:arcana_ebook_reader/screens/about.dart';
-import 'package:arcana_ebook_reader/screens/privacy_policy.dart';
 import 'package:arcana_ebook_reader/theme/app_theme.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+/// A stand-in for url_launcher's launchUrl that records each call.
+class _FakeLauncher {
+  final List<(Uri, LaunchMode)> calls = <(Uri, LaunchMode)>[];
+
+  /// What the next call does: returns this, or throws when [error] is set.
+  bool result = true;
+  Object? error;
+
+  Future<bool> call(Uri url, {LaunchMode mode = LaunchMode.platformDefault}) {
+    calls.add((url, mode));
+    final Object? failure = error;
+    if (failure != null) return Future<bool>.error(failure);
+    return Future<bool>.value(result);
+  }
+}
 
 /// Pumps [home] on a 360 x 800 dp screen, the size the app is locked to.
 Future<void> _open(
@@ -66,21 +83,93 @@ void main() {
       );
     });
 
-    testWidgets('the Privacy policy row opens the bundled text', (
+    testWidgets('the rows read Privacy policy, Terms of use, Licences', (
       WidgetTester tester,
     ) async {
       await _open(tester);
 
-      await tester.tap(find.text('Privacy policy'));
-      await tester.pumpAndSettle();
+      double top(String title) => tester.getTopLeft(find.text(title)).dy;
+      expect(top('Privacy policy'), lessThan(top('Terms of use')));
+      expect(top('Terms of use'), lessThan(top('Licences')));
 
-      expect(find.byType(PrivacyPolicyScreen), findsOneWidget);
+      Finder icon(String title, IconData data) => find.descendant(
+        of: find.widgetWithText(ListTile, title),
+        matching: find.byIcon(data),
+      );
+      expect(icon('Privacy policy', Icons.open_in_new), findsOneWidget);
+      expect(icon('Terms of use', Icons.open_in_new), findsOneWidget);
+      expect(icon('Licences', Icons.chevron_right), findsOneWidget);
+    });
+
+    testWidgets('the Privacy policy row opens the hosted page', (
+      WidgetTester tester,
+    ) async {
+      final _FakeLauncher launcher = _FakeLauncher();
+      await _open(tester, home: AboutScreen(openLink: launcher.call));
+
+      await tester.tap(find.text('Privacy policy'));
+      await tester.pump();
+
+      expect(launcher.calls, hasLength(1));
       expect(
-        find.text('Privacy policy for Arcana Ebook Reader'),
+        launcher.calls.single.$1,
+        Uri.parse('https://api.waifucollection.com/arcana/privacy'),
+      );
+      expect(launcher.calls.single.$2, LaunchMode.externalApplication);
+      expect(find.byType(SnackBar), findsNothing);
+    });
+
+    testWidgets('the Terms of use row opens the hosted page', (
+      WidgetTester tester,
+    ) async {
+      final _FakeLauncher launcher = _FakeLauncher();
+      await _open(tester, home: AboutScreen(openLink: launcher.call));
+
+      await tester.tap(find.text('Terms of use'));
+      await tester.pump();
+
+      expect(launcher.calls, hasLength(1));
+      expect(
+        launcher.calls.single.$1,
+        Uri.parse('https://api.waifucollection.com/arcana/terms'),
+      );
+      expect(launcher.calls.single.$2, LaunchMode.externalApplication);
+      expect(find.byType(SnackBar), findsNothing);
+    });
+
+    testWidgets('a page that will not open shows where it is', (
+      WidgetTester tester,
+    ) async {
+      final _FakeLauncher launcher = _FakeLauncher()..result = false;
+      await _open(tester, home: AboutScreen(openLink: launcher.call));
+
+      await tester.tap(find.text('Privacy policy'));
+      await tester.pump();
+
+      expect(
+        find.text(
+          "Couldn't open the page. It's at "
+          'https://api.waifucollection.com/arcana/privacy',
+        ),
         findsOneWidget,
       );
+    });
+
+    testWidgets('no browser to open the page shows where it is', (
+      WidgetTester tester,
+    ) async {
+      final _FakeLauncher launcher = _FakeLauncher()
+        ..error = PlatformException(code: 'ACTIVITY_NOT_FOUND');
+      await _open(tester, home: AboutScreen(openLink: launcher.call));
+
+      await tester.tap(find.text('Terms of use'));
+      await tester.pump();
+
       expect(
-        find.textContaining('What Arcana collects.', findRichText: true),
+        find.text(
+          "Couldn't open the page. It's at "
+          'https://api.waifucollection.com/arcana/terms',
+        ),
         findsOneWidget,
       );
     });
@@ -99,79 +188,6 @@ void main() {
     });
   });
 
-  group('privacy policy (R5)', () {
-    testWidgets('shows every paragraph, with the placeholders as written', (
-      WidgetTester tester,
-    ) async {
-      await _open(tester, home: const PrivacyPolicyScreen());
-
-      expect(find.text('Privacy policy'), findsOneWidget);
-      expect(
-        find.text('Privacy policy for Arcana Ebook Reader'),
-        findsOneWidget,
-      );
-      expect(
-        find.text('Last updated: [insert — the date you publish it]'),
-        findsOneWidget,
-      );
-      expect(
-        find.textContaining(
-          'published by [insert — the developer name exactly as on the Play '
-          'listing].',
-        ),
-        findsOneWidget,
-      );
-      for (final String lead in <String>[
-        'What Arcana collects.',
-        'Your books.',
-        'Permissions.',
-        'Keeping and deleting.',
-        'Security.',
-        'Children.',
-        'Changes.',
-        'Contact.',
-      ]) {
-        await tester.scrollUntilVisible(
-          find.textContaining(lead, findRichText: true),
-          200,
-          scrollable: find.byType(Scrollable),
-        );
-        expect(
-          find.textContaining(lead, findRichText: true),
-          findsOneWidget,
-          reason: lead,
-        );
-      }
-      expect(
-        find.textContaining(
-          '[insert — privacy contact email]',
-          findRichText: true,
-        ),
-        findsOneWidget,
-      );
-    });
-
-    testWidgets('a lead-in is bold and the rest of its paragraph is not', (
-      WidgetTester tester,
-    ) async {
-      await _open(tester, home: const PrivacyPolicyScreen());
-
-      final RenderParagraph paragraph = tester.renderObject<RenderParagraph>(
-        find.textContaining('What Arcana collects.', findRichText: true),
-      );
-      // Text.rich wraps the paragraph's own span in one carrying the style.
-      final TextSpan root = paragraph.text as TextSpan;
-      final List<InlineSpan> spans =
-          (root.children!.single as TextSpan).children!;
-
-      expect(spans, hasLength(2));
-      expect((spans[0] as TextSpan).text, 'What Arcana collects.');
-      expect((spans[0] as TextSpan).style?.fontWeight, FontWeight.w700);
-      expect((spans[1] as TextSpan).text, startsWith(' Nothing.'));
-      expect((spans[1] as TextSpan).style, isNull);
-    });
-  });
-
   group('text sizes', () {
     testWidgets('About titles are 16 dp or more and the rest 14 dp', (
       WidgetTester tester,
@@ -187,24 +203,8 @@ void main() {
         greaterThanOrEqualTo(14),
       );
       expect(sizes['Privacy policy'], greaterThanOrEqualTo(14));
+      expect(sizes['Terms of use'], greaterThanOrEqualTo(14));
       expect(sizes['Licences'], greaterThanOrEqualTo(14));
-    });
-
-    testWidgets('the policy page text is at or above its minimums', (
-      WidgetTester tester,
-    ) async {
-      await _open(tester, home: const PrivacyPolicyScreen());
-
-      final Map<String, double> sizes = _sizes(tester);
-      expect(sizes['Privacy policy'], greaterThanOrEqualTo(16));
-      expect(
-        sizes['Privacy policy for Arcana Ebook Reader'],
-        greaterThanOrEqualTo(16),
-      );
-      for (final MapEntry<String, double> entry in sizes.entries) {
-        if (entry.key == 'Privacy policy') continue;
-        expect(entry.value, greaterThanOrEqualTo(14), reason: entry.key);
-      }
     });
   });
 
@@ -217,35 +217,16 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(find.text('Licences'), findsOneWidget);
     });
-
-    testWidgets('the policy page fits', (WidgetTester tester) async {
-      await _open(tester, home: const PrivacyPolicyScreen(), textScale: 2.0);
-      expect(tester.takeException(), isNull);
-
-      await tester.scrollUntilVisible(
-        find.textContaining('privacy contact email', findRichText: true),
-        500,
-        scrollable: find.byType(Scrollable),
-      );
-      expect(tester.takeException(), isNull);
-    });
   });
 
   group('targets and labels', () {
-    for (final bool policy in <bool>[false, true]) {
-      testWidgets('${policy ? 'the policy page' : 'About'} meets the guides', (
-        WidgetTester tester,
-      ) async {
-        final SemanticsHandle handle = tester.ensureSemantics();
-        await _open(
-          tester,
-          home: policy ? const PrivacyPolicyScreen() : const AboutScreen(),
-        );
+    testWidgets('About meets the guides', (WidgetTester tester) async {
+      final SemanticsHandle handle = tester.ensureSemantics();
+      await _open(tester);
 
-        await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
-        await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
-        handle.dispose();
-      });
-    }
+      await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+      handle.dispose();
+    });
   });
 }

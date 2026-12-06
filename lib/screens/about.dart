@@ -5,9 +5,8 @@ import 'package:arcana_ebook_reader/version.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-/// The app's name, its version, what it collects, the privacy policy and
-/// terms of use (hosted pages it opens in the browser) and the open-source
-/// licences.
+/// The app's name, its version, what it collects, and the privacy policy and
+/// terms of use (hosted pages it opens in the browser).
 class AboutScreen extends StatelessWidget {
   const AboutScreen({super.key, this.openLink});
 
@@ -20,11 +19,9 @@ class AboutScreen extends StatelessWidget {
   static const String _termsUrl =
       'https://api.waifucollection.com/arcana/terms';
 
-  /// [appVersion] as people read it: "1.0.0 (1)" for "1.0.0+1".
-  static String get _versionLabel {
-    final List<String> parts = appVersion.split('+');
-    return parts.length < 2 ? parts.first : '${parts.first} (${parts[1]})';
-  }
+  /// [appVersion]'s name only, "1.0.0" for "1.0.0+1". The build number is
+  /// the Android versionCode, which people don't need to see.
+  static String get _versionName => appVersion.split('+').first;
 
   /// Opens [url] in the browser. When that fails, says where the page is.
   Future<void> _open(BuildContext context, String url) async {
@@ -66,7 +63,7 @@ class AboutScreen extends StatelessWidget {
             Padding(
               padding: inset,
               child: Text(
-                'Version $_versionLabel',
+                'Version $_versionName',
                 style: theme.textTheme.bodyMedium?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
@@ -98,15 +95,6 @@ class AboutScreen extends StatelessWidget {
                 semanticLabel: 'Opens in your browser',
               ),
               onTap: () => unawaited(_open(context, _termsUrl)),
-            ),
-            ListTile(
-              title: const Text('Licences'),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => showLicensePage(
-                context: context,
-                applicationName: _appName,
-                applicationVersion: _versionLabel,
-              ),
             ),
           ],
         ),

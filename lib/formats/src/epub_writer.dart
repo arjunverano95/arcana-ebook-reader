@@ -68,8 +68,8 @@ class EpubWriter {
   }
 
   /// A content document; [inSpine] puts it in reading order.
-  void addDocument(String href, String xhtml, {bool inSpine = true}) {
-    final id = _add(href, utf8Bytes(xhtml), 'application/xhtml+xml');
+  void addDocument(String href, String xhtml, {bool inSpine = true, String? properties}) {
+    final id = _add(href, utf8Bytes(xhtml), 'application/xhtml+xml', properties: properties);
     if (inSpine) _spine.add(id);
   }
 

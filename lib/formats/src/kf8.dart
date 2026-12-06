@@ -316,7 +316,13 @@ class _Rewriter {
         return href;
       });
 
-  String rewrite(String s, {String prefix = ''}) {
+  /// With [inlineSvg] (a content part, where [prefix] is empty), an `<img>`
+  /// whose src is a `kindle:flow:` reference to an SVG flow is replaced by
+  /// that flow's markup: an SVG loaded through `<img>` never loads the image
+  /// it draws. A flow that is out of range or not SVG is left to the
+  /// references below.
+  String rewrite(String s, {String prefix = '', bool inlineSvg = false, String title = ''}) {
+    if (inlineSvg) s = s.replaceAllMapped(_tagRe, (m) => _inlineSvgFlow(m.group(0)!, title) ?? m.group(0)!);
     var t = s.replaceAllMapped(_embedRe, (m) {
       final href = image(Kf8Book.b32(m.group(1)!) - 1); // 1-based
       return href == null ? _missing : '$prefix$href';
@@ -332,6 +338,23 @@ class _Rewriter {
     return t;
   }
 
+  String? _inlineSvgFlow(String tag, String title) {
+    if (!_imgTagRe.hasMatch(tag)) return null;
+    final src = _attr(tag, 'src');
+    final ref = src == null ? null : _flowRe.firstMatch(src);
+    if (ref == null) return null;
+    final idx = Kf8Book.b32(ref.group(1)!), mime = ref.group(3);
+    if (idx <= 0 || idx >= kf8.flows.length) return null;
+    final text = kf8.flowText(idx);
+    final svg = mime == 'image/svg+xml' || (mime == null && text.trimLeft().startsWith(RegExp(r'<(\?xml|svg)')));
+    if (!svg) return null;
+    final cover = coverIndex != null && _embedRe.allMatches(text).any((e) => Kf8Book.b32(e.group(1)!) - 1 == coverIndex);
+    final markup = rewrite(text);
+    // An image that cannot be used would leave a dangling href: leave the tag.
+    if (markup.contains(_missing)) return null;
+    return svgReplacement(tag, markup, isCover: cover, title: title);
+  }
+
   static String _cleanCss(String css) {
     if (!css.contains(_missing)) return css;
     final noFonts = css.replaceAllMapped(_fontFace, (m) => m.group(0)!.contains(_missing) ? '' : m.group(0)!);
@@ -341,6 +364,51 @@ class _Rewriter {
 
 final _tagRe = RegExp(r'<[A-Za-z][^<>]*>');
 final _aidRe = RegExp(r'''\said=(['"])([^'"]*)\1''');
+final _imgTagRe = RegExp(r'^<img\b', caseSensitive: false);
+final _svgRootRe = RegExp(r'''<svg(?=[\s/>])(?:[^>"']|"[^"]*"|'[^']*')*>''');
+final _svgNoise = RegExp(r'<\?[\s\S]*?\?>|<!--[\s\S]*?-->|<!DOCTYPE[^>\[]*(?:\[[\s\S]*?\])?\s*>', caseSensitive: false);
+final _a11yAttrRe = RegExp(r'''\s(?:role|aria-label|aria-hidden)\s*=\s*(?:"[^"]*"|'[^']*')''');
+final _inlineSvgRe = RegExp(r'<svg[\s/>]');
+
+/// The value of attribute [name] in [tag] as written (still escaped), or null.
+String? _attr(String tag, String name) {
+  final m = RegExp('\\s$name\\s*=\\s*(?:"([^"]*)"|\'([^\']*)\')', caseSensitive: false).firstMatch(tag);
+  return m == null ? null : (m.group(1) ?? m.group(2));
+}
+
+String _unesc(String s) => s.replaceAllMapped(RegExp(r'&(#x[0-9A-Fa-f]+|#[0-9]+|amp|lt|gt|quot|apos);'), (m) {
+      final e = m.group(1)!;
+      if (e[0] != '#') return const {'amp': '&', 'lt': '<', 'gt': '>', 'quot': '"', 'apos': "'"}[e]!;
+      final c = int.tryParse(e.substring(e[1] == 'x' ? 2 : 1), radix: e[1] == 'x' ? 16 : 10);
+      return c == null || c <= 0 || c > 0x10FFFF || (c >= 0xD800 && c <= 0xDFFF) ? m.group(0)! : String.fromCharCode(c);
+    });
+
+/// The markup that replaces [imgTag] when its SVG flow ([svg], its `kindle:`
+/// URIs already rewritten) goes inline: the root `<svg>` alone (prolog,
+/// DOCTYPE, comments and `svg:` prefixes dropped), keeping its own viewBox and
+/// sizing, with the tag's `id`/`aid` carried over when the root has none and an
+/// accessible name: `alt` when non-empty, else the book [title] for the cover
+/// image ([isCover]), else hidden from assistive technology. Null when [svg]
+/// has no root element, so the caller leaves the tag alone.
+String? svgReplacement(String imgTag, String svg, {required bool isCover, required String title}) {
+  final s = svg.replaceAll(_svgNoise, '').replaceAllMapped(RegExp(r'<(/?)svg:'), (m) => '<${m.group(1)}');
+  final root = _svgRootRe.firstMatch(s);
+  if (root == null) return null;
+  final open = root.group(0)!;
+  final selfClose = open.endsWith('/>');
+  final end = selfClose ? root.end : s.lastIndexOf('</svg>') + '</svg>'.length;
+  if (end < root.end) return null;
+  var head = open.substring(0, open.length - (selfClose ? 2 : 1)).replaceAll(_a11yAttrRe, '').trimRight();
+  if (!RegExp(r'\sxmlns\s*=').hasMatch(head)) head += ' xmlns="http://www.w3.org/2000/svg"';
+  for (final a in const ['id', 'aid']) {
+    final v = _attr(imgTag, a);
+    if (v != null && _attr(head, a) == null) head += ' $a="${v.replaceAll('"', '&quot;')}"';
+  }
+  final alt = _attr(imgTag, 'alt');
+  final label = (alt != null ? _unesc(alt) : (isCover ? title : '')).trim();
+  head += label.isEmpty ? ' aria-hidden="true"' : ' role="img" aria-label="${esc(label)}"';
+  return '$head${selfClose ? '/>' : '>'}${s.substring(root.end, selfClose ? root.end : end)}';
+}
 
 /// KF8 marks every element with `aid="N"`, which is not valid EPUB. An
 /// element with no id gets `id="aid-N"` (so kindle:pos links still land),
@@ -387,7 +455,7 @@ List<NavPoint> kf8ToEpub(MobiFile book, EpubWriter w, {required BookMetadata met
   bool exists(String p) => parts.contains(p) || w.has(p);
   final docs = <String>[];
   for (var i = 0; i < kf8.sections.length; i++) {
-    var part = _dropDangling(_aidToId(rw.rewrite(kf8.partHtml(i))), exists);
+    var part = _dropDangling(_aidToId(rw.rewrite(kf8.partHtml(i), inlineSvg: true, title: meta.title)), exists);
     try {
       XmlDocument.parse(part);
     } on XmlException catch (e) {
@@ -414,7 +482,9 @@ List<NavPoint> kf8ToEpub(MobiFile book, EpubWriter w, {required BookMetadata met
   }
 
   for (var i = 0; i < docs.length; i++) {
-    w.addDocument(Kf8Book.partName(i), _mapLinks(docs[i], (href) => fix(href, i)));
+    final doc = _mapLinks(docs[i], (href) => fix(href, i));
+    // EPUB 3: a content document with an inline <svg> declares `svg`.
+    w.addDocument(Kf8Book.partName(i), doc, properties: _inlineSvgRe.hasMatch(doc) ? 'svg' : null);
   }
   if (cover != null && !w.hasCover) {
     final href = rw.images[cover.$1];

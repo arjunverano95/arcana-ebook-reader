@@ -66,6 +66,16 @@ Internal project documentation.
 - Change: `loadBook` no longer sets `#viewer`'s `style.height` from `window.innerHeight` (the two lines that did are removed). `#viewer` is sized by `swipe.html`'s CSS (`height: 100%`).
 - Why: the value was a bare number, so in standards mode it was ignored, except when `innerHeight` was 0. That happens when the WebView has no size yet as the book loads. `0` is a valid length, so `#viewer` kept `height: 0px`, and the body's `align-items: center` put the page half a viewport down, cut off, for the rest of that open. epub.js re-lays out on resize, so with the line gone a zero size at load time is harmless.
 
+### 7. No page turn from a swipe that starts in the system back-gesture band
+
+- Files:
+  - `lib/assets/webpage/html/epubView.js`
+  - `lib/src/epub_controller.dart`
+- Change:
+  - `epubView.js` gains `edgeSwipeInsets`, `setEdgeSwipeInsets(left, right)` and `startsInEdgeBand`. `detectSwipe` records `fromEdge` at touchstart and returns early on touchend when it is set.
+  - `EpubController.setEdgeSwipeInsets` calls the setter.
+- Why: in immersive-sticky mode the side-edge swipe that reveals the system bars reaches the page in full and turned it, so a gesture Back saved the place one page early. A cancelled touch already turned nothing. The app passes the system gesture insets, 0 under 3-button navigation.
+
 ## Why it is vendored
 
 The package can't be configured to do any of this from outside. Arcana is offline-only and ships without INTERNET, and the book content it opens is untrusted, so the web view settings and handlers had to change at the source.
@@ -83,7 +93,7 @@ dependency_overrides:
 ## On upgrade
 
 1. Copy the new version's `lib/`, `pubspec.yaml` and `LICENSE` over this folder.
-2. Re-apply all six changes above: the `blockNetworkLoads` line, the policy file with its barrel export and the three `epub_web_view_io.dart` edits, the `href` and `locationsReady` fields in `locationPayload` and `EpubLocation`, the `displayError` handler with `onDisplayError`, the link check in `touchEndHandler`, and the removal of the `#viewer` height lines in `loadBook`.
+2. Re-apply all seven changes above: the `blockNetworkLoads` line, the policy file with its barrel export and the three `epub_web_view_io.dart` edits, the `href` and `locationsReady` fields in `locationPayload` and `EpubLocation`, the `displayError` handler with `onDisplayError`, the link check in `touchEndHandler`, the removal of the `#viewer` height lines in `loadBook`, and the edge-swipe band (`setEdgeSwipeInsets`, `startsInEdgeBand`, the `fromEdge` check in `detectSwipe`, and `EpubController.setEdgeSwipeInsets`).
 3. Update the version in this file.
 4. Check the patch with:
 

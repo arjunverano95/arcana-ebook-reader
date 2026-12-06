@@ -37,4 +37,53 @@ void main() {
       );
     });
   });
+
+  group(
+    'epubView.js detectSwipe ignores swipes from the system gesture band',
+    () {
+      final file = File(
+        'third_party/flutter_epub_viewer/lib/assets/webpage/html/epubView.js',
+      );
+      final src = file.readAsStringSync().replaceAll('\r\n', '\n');
+
+      /// The source from [start] to the next top-level function (or the end).
+      String body(String start) {
+        final from = src.indexOf(start);
+        expect(from, isNonNegative, reason: '$start is missing');
+        final next = src.indexOf('\nfunction ', from + start.length);
+        return next < 0 ? src.substring(from) : src.substring(from, next);
+      }
+
+      test('the band is held in a global with a setter', () {
+        expect(src, contains('function setEdgeSwipeInsets('));
+        expect(src, contains('var edgeSwipeInsets'));
+      });
+
+      test(
+        'detectSwipe records fromEdge at touchstart and checks the band',
+        () {
+          final swipe = body('function detectSwipe(');
+          expect(swipe, contains('startsInEdgeBand('));
+          expect(swipe, contains('swipe_det.fromEdge'));
+        },
+      );
+
+      test('touchend returns on fromEdge before the horizontal detection', () {
+        final swipe = body('function detectSwipe(');
+        final check = swipe.indexOf('if (swipe_det.fromEdge)');
+        final detect = swipe.indexOf('//horizontal detection');
+        expect(check, isNonNegative);
+        expect(detect, isNonNegative);
+        expect(check, lessThan(detect));
+      });
+
+      test('loadBook does not reset the band', () {
+        expect(body('function loadBook('), isNot(contains('edgeSwipeInsets')));
+      });
+
+      test('there is no touchcancel listener in detectSwipe', () {
+        expect(body('function detectSwipe('), isNot(contains('touchcancel')));
+      });
+    },
+  );
 }

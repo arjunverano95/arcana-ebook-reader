@@ -4,11 +4,15 @@ import 'package:arcana_ebook_reader/reader/position/reading_position.dart';
 import 'package:arcana_ebook_reader/reader/reader_adapter.dart';
 import 'package:arcana_ebook_reader/reader/shell/reader_scaffold.dart';
 import 'package:arcana_ebook_reader/reader/shell/reading_settings.dart';
+import 'package:arcana_ebook_reader/reader/shell/reading_settings_sheet.dart';
+import 'package:arcana_ebook_reader/settings/app_prefs.dart';
 import 'package:arcana_ebook_reader/theme/app_theme.dart';
 import 'package:arcana_ebook_reader/widgets/error_view.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
 import 'fake_reader_adapter.dart';
 
@@ -55,6 +59,7 @@ ReaderScaffold _reader(
   Future<void> Function()? onRemove,
   ReaderSlotBuilder? contentsSlot,
   ReaderSlotBuilder? bookmarkSlot,
+  AppPrefs? prefs,
 }) {
   return ReaderScaffold(
     title: _title,
@@ -63,6 +68,7 @@ ReaderScaffold _reader(
     onRemove: onRemove ?? () async {},
     contentsSlot: contentsSlot,
     bookmarkSlot: bookmarkSlot,
+    prefs: prefs,
   );
 }
 
@@ -104,6 +110,8 @@ Future<void> _open(
   ReaderSlotBuilder? bookmarkSlot,
   EdgeInsets viewPadding = EdgeInsets.zero,
   List<DisplayFeature> features = const <DisplayFeature>[],
+  AppPrefs? prefs,
+  TextScaler? textScaler,
 }) async {
   await tester.pumpWidget(
     _app(
@@ -113,9 +121,11 @@ Future<void> _open(
         onRemove: onRemove,
         contentsSlot: contentsSlot,
         bookmarkSlot: bookmarkSlot,
+        prefs: prefs,
       ),
       viewPadding: viewPadding,
       features: features,
+      textScaler: textScaler,
     ),
   );
   adapter.readyCompleter.complete();
@@ -155,6 +165,44 @@ void _recordSystemUi(WidgetTester tester, List<String> modes) {
       null,
     ),
   );
+}
+
+const ReaderCapabilities _allControls = ReaderCapabilities(
+  controls: <ReaderControl>{
+    ReaderControl.fontSize,
+    ReaderControl.lineHeight,
+    ReaderControl.margins,
+    ReaderControl.typeface,
+    ReaderControl.theme,
+  },
+  themeCoversPage: true,
+);
+
+FakeReaderAdapter _settingsAdapter() =>
+    FakeReaderAdapter(capabilities: _allControls);
+
+Finder get _settingsTooltip => find.byTooltip('Reading settings');
+
+Color _topBarColor(WidgetTester tester) {
+  return tester
+      .widget<Material>(find.byKey(const Key('reader-top-bar')))
+      .color!;
+}
+
+/// Shows the chrome, taps its settings button and waits for the sheet.
+Future<void> _openSettingsSheet(
+  WidgetTester tester,
+  FakeReaderAdapter adapter,
+) async {
+  await _tapAndSettle(tester, adapter, 0.5);
+  await tester.tap(_settingsTooltip);
+  await tester.pumpAndSettle();
+}
+
+/// Closes the sheet by tapping its barrier, above the sheet.
+Future<void> _closeSheet(WidgetTester tester) async {
+  await tester.tapAt(const Offset(10, 10));
+  await tester.pumpAndSettle();
 }
 
 Finder get _backTooltip => find.byTooltip('Back');
@@ -626,6 +674,372 @@ void main() {
         );
 
         await _unmount(tester);
+      });
+    });
+
+    group('reading settings sheet', () {
+      setUp(() {
+        SharedPreferencesAsyncPlatform.instance =
+            InMemorySharedPreferencesAsync.empty();
+      });
+
+      testWidgets('with no controls the chrome has no settings button', (
+        WidgetTester tester,
+      ) async {
+        final FakeReaderAdapter adapter = FakeReaderAdapter();
+        await _open(tester, adapter);
+        await _tapAndSettle(tester, adapter, 0.5);
+
+        expect(find.byKey(const Key('reader-top-bar')), findsOneWidget);
+        expect(_settingsTooltip, findsNothing);
+
+        await _unmount(tester);
+      });
+
+      testWidgets('with controls the button opens the sheet and hides the '
+          'chrome', (WidgetTester tester) async {
+        final FakeReaderAdapter adapter = _settingsAdapter();
+        await _open(tester, adapter);
+        await _tapAndSettle(tester, adapter, 0.5);
+        expect(_settingsTooltip, findsOneWidget);
+
+        await tester.tap(_settingsTooltip);
+        await tester.pumpAndSettle();
+
+        expect(find.byType(ReadingSettingsSheet), findsOneWidget);
+        expect(find.byKey(const Key('reader-top-bar')), findsNothing);
+        expect(find.byKey(_renderer), findsOneWidget, reason: 'page stays');
+
+        await _unmount(tester);
+      });
+
+      testWidgets('a fixed-layout adapter gets only the Theme row', (
+        WidgetTester tester,
+      ) async {
+        final FakeReaderAdapter adapter = FakeReaderAdapter(
+          capabilities: const ReaderCapabilities(
+            controls: <ReaderControl>{ReaderControl.theme},
+            themeCoversPage: false,
+          ),
+        );
+        await _open(tester, adapter);
+        await _openSettingsSheet(tester, adapter);
+
+        expect(find.text('Theme'), findsOneWidget);
+        expect(find.text('Font size'), findsNothing);
+        expect(find.text('Line spacing'), findsNothing);
+        expect(find.text('Margins'), findsNothing);
+        expect(find.text('Typeface'), findsNothing);
+
+        await _unmount(tester);
+      });
+
+      testWidgets('A+ applies 20 to the adapter at once', (
+        WidgetTester tester,
+      ) async {
+        final FakeReaderAdapter adapter = _settingsAdapter();
+        await _open(tester, adapter);
+        await _openSettingsSheet(tester, adapter);
+
+        await tester.tap(find.byTooltip('Larger text'));
+        await tester.pumpAndSettle();
+
+        expect(adapter.appliedSettings.last.fontSize, 20);
+
+        await _unmount(tester);
+      });
+
+      group('the theme', () {
+        for (final Brightness brightness in Brightness.values) {
+          testWidgets('R4: follows a ${brightness.name} app until picked', (
+            WidgetTester tester,
+          ) async {
+            tester.platformDispatcher.platformBrightnessTestValue = brightness;
+            addTearDown(
+              tester.platformDispatcher.clearPlatformBrightnessTestValue,
+            );
+            final FakeReaderAdapter adapter = _settingsAdapter();
+            await _open(tester, adapter);
+
+            final ReaderThemeKind expected = brightness == Brightness.dark
+                ? ReaderThemeKind.dark
+                : ReaderThemeKind.light;
+            expect(adapter.appliedSettings.single.theme, expected);
+            expect(adapter.appliedSettings.single.themeFollowsApp, isTrue);
+
+            await _tapAndSettle(tester, adapter, 0.5);
+            expect(
+              _topBarColor(tester),
+              readerPageTheme(expected).colorScheme.surfaceContainer,
+              reason: 'the chrome follows the page theme',
+            );
+
+            await _unmount(tester);
+          });
+        }
+
+        testWidgets('a pick sets the theme and stops following the app', (
+          WidgetTester tester,
+        ) async {
+          final FakeReaderAdapter adapter = _settingsAdapter();
+          await _open(tester, adapter);
+          await _openSettingsSheet(tester, adapter);
+
+          await tester.tap(find.byKey(const Key('theme-swatch-sepia')));
+          await tester.pumpAndSettle();
+
+          expect(adapter.appliedSettings.last.theme, ReaderThemeKind.sepia);
+          expect(adapter.appliedSettings.last.themeFollowsApp, isFalse);
+          expect(
+            tester.widget<Scaffold>(find.byType(Scaffold)).backgroundColor,
+            const ReaderPalettes().sepia.page,
+          );
+
+          await _unmount(tester);
+        });
+
+        testWidgets("the chrome's top bar takes the page theme after a pick", (
+          WidgetTester tester,
+        ) async {
+          final FakeReaderAdapter adapter = _settingsAdapter();
+          await _open(tester, adapter);
+          await _openSettingsSheet(tester, adapter);
+          await tester.tap(find.byKey(const Key('theme-swatch-sepia')));
+          await tester.pumpAndSettle();
+          await _closeSheet(tester);
+
+          await _tapAndSettle(tester, adapter, 0.5);
+
+          final ColorScheme sepia = readerPageTheme(
+            ReaderThemeKind.sepia,
+          ).colorScheme;
+          expect(_topBarColor(tester), sepia.surfaceContainer);
+          expect(
+            tester.widget<Text>(find.text(_title).last).style?.color,
+            sepia.onSurface,
+          );
+
+          await _unmount(tester);
+        });
+
+        testWidgets('the sheet takes the page theme too', (
+          WidgetTester tester,
+        ) async {
+          final FakeReaderAdapter adapter = _settingsAdapter();
+          await _open(tester, adapter);
+          await _openSettingsSheet(tester, adapter);
+          await tester.tap(find.byKey(const Key('theme-swatch-sepia')));
+          await tester.pumpAndSettle();
+
+          expect(
+            tester
+                .widget<Material>(
+                  find.byKey(const Key('reading-settings-sheet')),
+                )
+                .color,
+            readerPageTheme(ReaderThemeKind.sepia).colorScheme.surfaceContainer,
+          );
+
+          await _unmount(tester);
+        });
+
+        testWidgets('the status-bar style follows the page brightness', (
+          WidgetTester tester,
+        ) async {
+          final FakeReaderAdapter adapter = _settingsAdapter();
+          await _open(tester, adapter);
+          Brightness icons() => tester
+              .widget<AnnotatedRegion<SystemUiOverlayStyle>>(
+                find
+                    .descendant(
+                      of: find.byType(ReaderScaffold),
+                      matching: find.byType(
+                        AnnotatedRegion<SystemUiOverlayStyle>,
+                      ),
+                    )
+                    .first,
+              )
+              .value
+              .statusBarIconBrightness!;
+          expect(icons(), Brightness.dark, reason: 'a light page');
+
+          await _openSettingsSheet(tester, adapter);
+          await tester.tap(find.byKey(const Key('theme-swatch-dark')));
+          await tester.pumpAndSettle();
+
+          expect(icons(), Brightness.light, reason: 'a dark page');
+
+          await _unmount(tester);
+        });
+
+        testWidgets('a later app brightness change keeps a picked theme', (
+          WidgetTester tester,
+        ) async {
+          final FakeReaderAdapter adapter = _settingsAdapter();
+          await _open(tester, adapter);
+          await _openSettingsSheet(tester, adapter);
+          await tester.tap(find.byKey(const Key('theme-swatch-sepia')));
+          await tester.pumpAndSettle();
+          final int applied = adapter.appliedSettings.length;
+
+          tester.platformDispatcher.platformBrightnessTestValue =
+              Brightness.dark;
+          addTearDown(
+            tester.platformDispatcher.clearPlatformBrightnessTestValue,
+          );
+          await tester.pumpAndSettle();
+
+          expect(adapter.appliedSettings.length, applied);
+          expect(adapter.appliedSettings.last.theme, ReaderThemeKind.sepia);
+
+          await _unmount(tester);
+        });
+      });
+
+      testWidgets("a later app brightness change keeps a user's font size", (
+        WidgetTester tester,
+      ) async {
+        final FakeReaderAdapter adapter = _settingsAdapter();
+        await _open(tester, adapter);
+        await _openSettingsSheet(tester, adapter);
+        await tester.tap(find.byTooltip('Larger text'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('Larger text'));
+        await tester.pumpAndSettle();
+        expect(adapter.appliedSettings.last.fontSize, 22);
+
+        tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+        addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+        await tester.pumpAndSettle();
+
+        expect(adapter.appliedSettings.last.theme, ReaderThemeKind.dark);
+        expect(adapter.appliedSettings.last.fontSize, 22);
+        expect(adapter.appliedSettings.last.themeFollowsApp, isTrue);
+
+        await _unmount(tester);
+      });
+
+      testWidgets('the first default is 18 times the system text scale, '
+          'rounded to a step', (WidgetTester tester) async {
+        final FakeReaderAdapter adapter = _settingsAdapter();
+        await _open(tester, adapter, textScaler: const TextScaler.linear(1.5));
+
+        expect(adapter.appliedSettings.first.fontSize, 28);
+
+        await _unmount(tester);
+      });
+
+      group('persistence', () {
+        testWidgets('nothing is saved until the user changes something, and '
+            'the default follows the text scale at each open', (
+          WidgetTester tester,
+        ) async {
+          final AppPrefs prefs = await AppPrefs.load();
+          final FakeReaderAdapter first = _settingsAdapter();
+          await _open(
+            tester,
+            first,
+            prefs: prefs,
+            textScaler: const TextScaler.linear(1.5),
+          );
+          expect(prefs.readerSettings, isNull);
+          await _unmount(tester);
+
+          final FakeReaderAdapter second = _settingsAdapter();
+          await _open(tester, second, prefs: prefs);
+
+          expect(second.appliedSettings.first.fontSize, 18);
+
+          await _unmount(tester);
+        });
+
+        testWidgets('R3: a change from the sheet is saved, and a new scaffold '
+            'over the same prefs starts from it', (WidgetTester tester) async {
+          final AppPrefs prefs = await AppPrefs.load();
+          final FakeReaderAdapter first = _settingsAdapter();
+          await _open(tester, first, prefs: prefs);
+          await _openSettingsSheet(tester, first);
+
+          await tester.tap(find.byTooltip('Larger text'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Wide'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.byKey(const Key('theme-swatch-sepia')));
+          await tester.pumpAndSettle();
+
+          final ReadingSettings expected = first.appliedSettings.last;
+          expect(expected.fontSize, 20);
+          expect(expected.margin, 32);
+          expect(expected.theme, ReaderThemeKind.sepia);
+          expect(prefs.readerSettings, expected.toJson());
+          expect(
+            ReadingSettings.fromJson(
+              prefs.readerSettings,
+              brightness: Brightness.light,
+            ),
+            expected,
+          );
+          await _unmount(tester);
+
+          // A fresh load of the store, as at the next app start.
+          final AppPrefs reloaded = await AppPrefs.load();
+          final FakeReaderAdapter second = _settingsAdapter();
+          await _open(
+            tester,
+            second,
+            prefs: reloaded,
+            textScaler: const TextScaler.linear(1.5),
+          );
+
+          expect(second.appliedSettings.first, expected);
+          expect(
+            tester.widget<Scaffold>(find.byType(Scaffold)).backgroundColor,
+            const ReaderPalettes().sepia.page,
+          );
+
+          await _unmount(tester);
+        });
+
+        testWidgets('a saved theme that follows the app still follows it', (
+          WidgetTester tester,
+        ) async {
+          final AppPrefs prefs = await AppPrefs.load();
+          final FakeReaderAdapter first = _settingsAdapter();
+          await _open(tester, first, prefs: prefs);
+          await _openSettingsSheet(tester, first);
+          await tester.tap(find.byTooltip('Larger text'));
+          await tester.pumpAndSettle();
+          expect(prefs.readerSettings!['theme'], isNull);
+          await _unmount(tester);
+
+          tester.platformDispatcher.platformBrightnessTestValue =
+              Brightness.dark;
+          addTearDown(
+            tester.platformDispatcher.clearPlatformBrightnessTestValue,
+          );
+          final FakeReaderAdapter second = _settingsAdapter();
+          await _open(tester, second, prefs: prefs);
+
+          expect(second.appliedSettings.first.theme, ReaderThemeKind.dark);
+          expect(second.appliedSettings.first.fontSize, 20);
+
+          await _unmount(tester);
+        });
+
+        testWidgets('with no prefs and no env nothing is saved, and the sheet '
+            'still works', (WidgetTester tester) async {
+          final FakeReaderAdapter adapter = _settingsAdapter();
+          await _open(tester, adapter);
+          await _openSettingsSheet(tester, adapter);
+
+          await tester.tap(find.byTooltip('Larger text'));
+          await tester.pumpAndSettle();
+
+          expect(adapter.appliedSettings.last.fontSize, 20);
+          expect(tester.takeException(), isNull);
+
+          await _unmount(tester);
+        });
       });
     });
 

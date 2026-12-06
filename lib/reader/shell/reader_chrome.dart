@@ -20,6 +20,7 @@ class ReaderChrome extends StatefulWidget {
     required this.extraActions,
     this.contentsBuilder,
     this.bookmarkBuilder,
+    this.onSettings,
   });
 
   final bool visible;
@@ -36,6 +37,10 @@ class ReaderChrome extends StatefulWidget {
 
   /// The bookmark control, built when not null and omitted when null.
   final WidgetBuilder? bookmarkBuilder;
+
+  /// Opens the reading settings. The top bar shows its button when this is not
+  /// null.
+  final VoidCallback? onSettings;
 
   @override
   State<ReaderChrome> createState() => _ReaderChromeState();
@@ -93,6 +98,7 @@ class _ReaderChromeState extends State<ReaderChrome>
                     extraActions: widget.extraActions,
                     contentsBuilder: widget.contentsBuilder,
                     bookmarkBuilder: widget.bookmarkBuilder,
+                    onSettings: widget.onSettings,
                   ),
                 ),
               ),
@@ -147,6 +153,7 @@ class _TopBar extends StatelessWidget {
     required this.extraActions,
     required this.contentsBuilder,
     required this.bookmarkBuilder,
+    required this.onSettings,
   });
 
   final EdgeInsets inset;
@@ -154,6 +161,7 @@ class _TopBar extends StatelessWidget {
   final List<ReaderAction> extraActions;
   final WidgetBuilder? contentsBuilder;
   final WidgetBuilder? bookmarkBuilder;
+  final VoidCallback? onSettings;
 
   @override
   Widget build(BuildContext context) {
@@ -189,6 +197,12 @@ class _TopBar extends StatelessWidget {
               ),
               ?contentsBuilder?.call(context),
               ?bookmarkBuilder?.call(context),
+              if (onSettings != null)
+                IconButton(
+                  tooltip: 'Reading settings',
+                  icon: const Icon(Icons.text_format),
+                  onPressed: onSettings,
+                ),
               if (extraActions.isNotEmpty) _OverflowMenu(actions: extraActions),
             ],
           ),

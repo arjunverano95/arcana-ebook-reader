@@ -24,10 +24,20 @@ class ReaderCapabilities {
 /// A settled reading position, and the chapter it is in.
 @immutable
 class ReaderProgress {
-  const ReaderProgress({required this.position, this.chapterTitle});
+  const ReaderProgress({
+    required this.position,
+    this.chapterTitle,
+    this.persist = true,
+  });
 
   final ReadingPosition position;
   final String? chapterTitle;
+
+  /// Whether the shell saves this position. False for a page the viewer
+  /// moved to by itself (a resize, a relayout, the window going away): it is
+  /// shown, never saved, so the saved place stays the last one the reader
+  /// chose.
+  final bool persist;
 }
 
 /// One line of the table of contents.
@@ -88,8 +98,8 @@ abstract class ReaderAdapter {
 
   /// Settled positions only. An adapter never emits an intermediate step of a
   /// restore (a chapter start on the way to a saved page, say), because the
-  /// shell saves every position it gets. Nothing is emitted until the restore
-  /// target is on screen.
+  /// shell saves every position it gets unless [ReaderProgress.persist] is
+  /// false. Nothing is emitted until the restore target is on screen.
   Stream<ReaderProgress> get progress;
 
   /// Failures to open or show the book. The shell shows its error view.

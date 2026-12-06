@@ -303,7 +303,10 @@ enum _Phase {
 /// It restores the saved position, and emits nothing (and doesn't complete
 /// [ready]) until that position is on screen or [restoreTimeout] passes, so
 /// the steps on the way never reach the shell's saver. After that it emits
-/// each position the viewer reports once the book's locations exist.
+/// each position the viewer reports once the book's locations exist. A page
+/// the viewer moved to by itself, with no page turn, touch or re-anchor step
+/// just before it, is emitted to be shown and not saved (see
+/// [ReaderProgress.persist]).
 ///
 /// An open that lands anywhere but the saved position (a fallback to the
 /// href or the start, a display error in the probe, or the timeout) emits
@@ -343,6 +346,7 @@ class EpubReaderAdapter implements ReaderAdapter {
   static const String _start = '0';
   static const double _tapSlop = 0.03;
   static const Duration _tapTime = Duration(milliseconds: 300);
+  static const Duration _turnWindow = Duration(milliseconds: 1500);
 
   final ReadingPosition? _initial;
   final RestorePlan _openPlan;
@@ -429,6 +433,20 @@ class EpubReaderAdapter implements ReaderAdapter {
   String? _lastTitle;
   ReaderProgress? _lastEmitted;
 
+  /// The last position emitted to be saved: the last place the reader chose.
+  ReaderProgress? _lastSaved;
+
+  /// The start CFI of the reader's place: the page a restore or goTo settled
+  /// on (not one it holds, see [_held]), or the last one emitted to be saved.
+  /// A report of it again is saved, whatever caused it.
+  String? _place;
+
+  /// When something last asked for a new page: a page turn, a touch, a swipe,
+  /// or a re-anchor's step. The first new page reported within [_turnWindow]
+  /// of it is saved, and uses it up. Any other new page is one the viewer
+  /// moved to by itself, and is only shown.
+  DateTime? _cause;
+
   _Touch? _down;
   final ValueNotifier<bool> _selecting = ValueNotifier<bool>(false);
 
@@ -510,6 +528,7 @@ class EpubReaderAdapter implements ReaderAdapter {
   Future<void> next() async {
     _anchor = null;
     _held = false;
+    _cause = _now();
     _navigator.next();
   }
 
@@ -517,6 +536,7 @@ class EpubReaderAdapter implements ReaderAdapter {
   Future<void> previous() async {
     _anchor = null;
     _held = false;
+    _cause = _now();
     _navigator.previous();
   }
 
@@ -764,7 +784,8 @@ class EpubReaderAdapter implements ReaderAdapter {
     if (!_stillAnchoring(anchor)) return;
     final Completer<void> moved = _relocationWaiter = Completer<void>();
     _steppedFrom = location.startCfi;
-    // Not [next], which would clear the anchor.
+    // Not [next], which would clear the anchor. The page it shows is saved.
+    _cause = _now();
     _navigator.next();
     await moved.future.timeout(restoreTimeout, onTimeout: () {});
     if (identical(_relocationWaiter, moved)) _relocationWaiter = null;
@@ -782,11 +803,11 @@ class EpubReaderAdapter implements ReaderAdapter {
     return sent == null || newest == null || newest.sameLayout(sent);
   }
 
-  /// Where the reader is: the last position emitted, else the last page the
-  /// viewer reported, else null.
+  /// Where the reader is: the last position saved (never a page the viewer
+  /// moved to by itself), else the last page the viewer reported, else null.
   ReadingPosition? _here() {
-    final ReaderProgress? emitted = _lastEmitted;
-    if (emitted != null) return emitted.position;
+    final ReaderProgress? saved = _lastSaved;
+    if (saved != null) return saved.position;
     final EpubLocation? location = _lastLocation;
     if (location == null) return null;
     return ReadingPosition.epub(cfi: location.startCfi, href: location.href);
@@ -815,11 +836,13 @@ class EpubReaderAdapter implements ReaderAdapter {
     if (!_chaptersLoaded.isCompleted) _chaptersLoaded.complete();
     final ReaderProgress? last = _lastEmitted;
     if (_phase != _Phase.settled || last == null || _failed) return;
-    // The title may be known now. The position is the same.
+    // The title may be known now. The position is the same, and so is
+    // whether it is saved.
     _send(
       ReaderProgress(
         position: last.position,
         chapterTitle: _titleFor(last.position.href),
+        persist: last.persist,
       ),
     );
   }
@@ -838,7 +861,7 @@ class EpubReaderAdapter implements ReaderAdapter {
     if (_isReal(location)) _reportedWithLocations = true;
     switch (_phase) {
       case _Phase.settled:
-        _emit(location);
+        _emit(location, persist: _chosen(location));
       case _Phase.target:
         if (_isStaleCfi(location)) {
           _fallBackToHref();
@@ -915,7 +938,9 @@ class EpubReaderAdapter implements ReaderAdapter {
     _anchor = null;
     _held = false;
     if (_disposed) return;
-    _down = (x: x, y: y, at: _now(), inSelection: _selecting.value);
+    final DateTime at = _now();
+    _cause = at;
+    _down = (x: x, y: y, at: at, inSelection: _selecting.value);
   }
 
   /// A short touch that barely moved is a tap, unless text is selected (when
@@ -931,6 +956,9 @@ class EpubReaderAdapter implements ReaderAdapter {
     final bool still =
         (x - down.x).abs() <= _tapSlop && (y - down.y).abs() <= _tapSlop;
     final bool short = _now().difference(down.at) < _tapTime;
+    // A swipe turns the page itself. A touch that stayed put turns nothing: a
+    // tap's turn comes back through [next] or [previous].
+    _cause = still ? null : _now();
     if (down.inSelection || _selecting.value) {
       if (still && short) clearSelection();
       return;
@@ -1143,13 +1171,31 @@ class EpubReaderAdapter implements ReaderAdapter {
 
   // Emitting.
 
+  /// Whether [location], reported once settled, is a place the reader chose:
+  /// their place reported again (see [_place]), or the first new page within
+  /// [_turnWindow] of a cause (see [_cause]), which uses the cause up. Any
+  /// other page is one the viewer moved to by itself, and a cause past its
+  /// window is dropped.
+  bool _chosen(EpubLocation location) {
+    if (location.startCfi == _place) return true;
+    final DateTime? cause = _cause;
+    _cause = null;
+    return cause != null && _now().difference(cause) <= _turnWindow;
+  }
+
   /// Emits [location] when its progress is real: it was computed with the
   /// book's locations (DECISION-18), and they have finished loading. While
   /// epub.js generates locations it already has some, but its total is unset
   /// and every percentage is 0. While [_held], nothing is emitted, so the
   /// saver keeps the last place.
-  void _emit(EpubLocation location) {
-    if (_held || !_isReal(location)) return;
+  ///
+  /// With [persist] false the page is shown and not saved. With it true the
+  /// page becomes the reader's place, even when it isn't real yet, so its
+  /// re-send once the locations exist is saved.
+  void _emit(EpubLocation location, {bool persist = true}) {
+    if (_held) return;
+    if (persist) _place = location.startCfi;
+    if (!_isReal(location)) return;
     final String? href = location.href;
     _send(
       ReaderProgress(
@@ -1163,6 +1209,7 @@ class EpubReaderAdapter implements ReaderAdapter {
           totalProgression: location.progress,
         ),
         chapterTitle: _titleFor(href),
+        persist: persist,
       ),
     );
   }
@@ -1172,6 +1219,7 @@ class EpubReaderAdapter implements ReaderAdapter {
 
   void _send(ReaderProgress progress) {
     _lastEmitted = progress;
+    if (progress.persist) _lastSaved = progress;
     _progress.add(progress);
   }
 

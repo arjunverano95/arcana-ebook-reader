@@ -20,7 +20,12 @@ const String _title = 'Dune';
 const Key _renderer = Key('fake-renderer');
 
 /// A position in chapter 1, at CFI [n].
-ReaderProgress _at(int n, {String? chapter, double? total}) {
+ReaderProgress _at(
+  int n, {
+  String? chapter,
+  double? total,
+  bool persist = true,
+}) {
   return ReaderProgress(
     position: ReadingPosition.epub(
       cfi: 'cfi-$n',
@@ -29,6 +34,7 @@ ReaderProgress _at(int n, {String? chapter, double? total}) {
       totalProgression: total,
     ),
     chapterTitle: chapter,
+    persist: persist,
   );
 }
 
@@ -478,6 +484,45 @@ void main() {
 
         await tester.pump(const Duration(seconds: 3));
         expect(saved, hasLength(1));
+      });
+
+      testWidgets('a progress not to be saved is shown, and never saved after '
+          'the debounce or at a flush; one to be saved is saved as before', (
+        WidgetTester tester,
+      ) async {
+        final List<ReadingPosition> saved = <ReadingPosition>[];
+        final FakeReaderAdapter adapter = FakeReaderAdapter();
+        await _open(
+          tester,
+          adapter,
+          save: (ReadingPosition p) async => saved.add(p),
+        );
+        adapter.emitProgress(_at(1, total: 0.2));
+        await tester.pump(const Duration(seconds: 2));
+        expect(saved, <ReadingPosition>[_at(1, total: 0.2).position]);
+
+        // The viewer moves to a page by itself: the footer follows it.
+        adapter.emitProgress(_at(2, total: 0.35, persist: false));
+        await tester.pump(const Duration(seconds: 2));
+        await _tapAndSettle(tester, adapter, 0.5);
+        expect(find.text('35%'), findsOneWidget);
+        expect(saved, hasLength(1));
+
+        // A page the reader turns to is pending when the viewer moves again,
+        // then the scaffold goes, and flushes.
+        adapter.emitProgress(_at(3, total: 0.4));
+        adapter.emitProgress(_at(4, total: 0.1, persist: false));
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(saved, hasLength(1));
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump(const Duration(milliseconds: 10));
+
+        expect(saved, <ReadingPosition>[
+          _at(1, total: 0.2).position,
+          _at(3, total: 0.4).position,
+        ]);
+        await tester.pump(const Duration(seconds: 3));
+        expect(saved, hasLength(2));
       });
     });
 

@@ -2690,6 +2690,22 @@ void main() {
       await _close(tester, reader);
     });
 
+    testWidgets('the page the step lands on is saved (X13)', (
+      WidgetTester tester,
+    ) async {
+      final _Reader reader = await steppedAfterChange(tester);
+      expect(reader.emitted.last.position.cfi, before);
+      expect(reader.emitted.last.persist, isTrue);
+
+      reader.adapter.handleRelocated(_loc(cfi: after, page: 3));
+      await tester.pump();
+
+      expect(reader.emitted.last.position.cfi, after);
+      expect(reader.emitted.last.persist, isTrue);
+
+      await _close(tester, reader);
+    });
+
     testWidgets('the step doesn\'t move the anchor: the next change shows and '
         'checks the first CFI', (WidgetTester tester) async {
       final _Reader reader = await steppedAfterChange(tester);
@@ -3000,6 +3016,283 @@ void main() {
         expect(reader.calls, sent);
       });
     }
+  });
+
+  group('unrequested relocations (X13)', () {
+    const ReadingSettings light = ReadingSettings(theme: ReaderThemeKind.light);
+    // The start of chapter 2, where epub.js lands when the window collapses.
+    const String start = 'epubcfi(/6/6!/4/2/1:0)';
+    const String page4 = 'epubcfi(/6/6!/4/2/14:0)';
+
+    /// The CFIs of the positions emitted to be saved.
+    List<String?> savedCfis(_Reader reader) => <String?>[
+      for (final ReaderProgress progress in reader.emitted)
+        if (progress.persist) progress.position.cfi,
+    ];
+
+    /// A new book on [clock], settled at [_cfiA] on page 3 of chapter 2.
+    Future<_Reader> settledOnPage3(
+      WidgetTester tester,
+      DateTime Function() clock,
+    ) async {
+      final _Reader reader = _open(null, now: clock);
+      reader.adapter.handleRelocated(_loc(cfi: _cfiA, page: 3, progress: 0.3));
+      await tester.pump();
+      expect(reader.ready, isTrue);
+      expect(savedCfis(reader), <String>[_cfiA]);
+      return reader;
+    }
+
+    testWidgets('a page the viewer moves to by itself is emitted to be shown, '
+        'and the saved place stays the page the reader was on', (
+      WidgetTester tester,
+    ) async {
+      final DateTime time = DateTime(2026, 12, 7, 9);
+      final _Reader reader = await settledOnPage3(tester, () => time);
+
+      // The window collapses, and epub.js shows the chapter start.
+      reader.adapter.handleRelocated(_loc(cfi: start, page: 1, progress: 0.28));
+      await tester.pump();
+
+      expect(reader.emitted.last.position.cfi, start);
+      expect(reader.emitted.last.persist, isFalse);
+      expect(savedCfis(reader), <String>[_cfiA]);
+
+      await _close(tester, reader);
+    });
+
+    testWidgets('a swipe that turns nothing licenses no page once 1.5 s have '
+        'passed', (WidgetTester tester) async {
+      DateTime time = DateTime(2026, 12, 7, 9);
+      final _Reader reader = await settledOnPage3(tester, () => time);
+
+      // A drag down to show the bars: it moves, and turns no page.
+      reader.adapter.handleTouchDown(0.5, 0.3);
+      time = time.add(const Duration(milliseconds: 100));
+      reader.adapter.handleTouchUp(0.5, 0.6);
+      time = time.add(const Duration(milliseconds: 1501));
+      reader.adapter.handleRelocated(_loc(cfi: start, page: 1));
+      await tester.pump();
+
+      expect(reader.emitted.last.position.cfi, start);
+      expect(reader.emitted.last.persist, isFalse);
+      expect(savedCfis(reader), <String>[_cfiA]);
+
+      await _close(tester, reader);
+    });
+
+    testWidgets('next and previous save the page they turn to', (
+      WidgetTester tester,
+    ) async {
+      DateTime time = DateTime(2026, 12, 7, 9);
+      final _Reader reader = await settledOnPage3(tester, () => time);
+
+      await reader.adapter.next();
+      time = time.add(const Duration(milliseconds: 400));
+      reader.adapter.handleRelocated(_loc(cfi: page4, page: 4, progress: 0.31));
+      await tester.pump();
+      await reader.adapter.previous();
+      time = time.add(const Duration(milliseconds: 400));
+      reader.adapter.handleRelocated(_loc(cfi: _cfiA, page: 3, progress: 0.3));
+      await tester.pump();
+
+      expect(savedCfis(reader), <String>[_cfiA, page4, _cfiA]);
+      expect(reader.emitted, hasLength(3));
+
+      await _close(tester, reader);
+    });
+
+    testWidgets('a swipe saves the page it turns to within 1.5 s of the '
+        'touch; a tap or a long press that turns nothing licenses nothing', (
+      WidgetTester tester,
+    ) async {
+      DateTime time = DateTime(2026, 12, 7, 9);
+      final _Reader reader = await settledOnPage3(tester, () => time);
+
+      // A swipe: the viewer turns the page, and reports it after the up.
+      reader.adapter.handleTouchDown(0.8, 0.5);
+      time = time.add(const Duration(milliseconds: 150));
+      reader.adapter.handleTouchUp(0.3, 0.5);
+      time = time.add(const Duration(milliseconds: 1400));
+      reader.adapter.handleRelocated(_loc(cfi: page4, page: 4, progress: 0.31));
+      await tester.pump();
+      expect(reader.emitted.last.position.cfi, page4);
+      expect(reader.emitted.last.persist, isTrue);
+
+      // A tap in the middle, which the shell turns into no page turn.
+      reader.adapter.handleTouchDown(0.5, 0.5);
+      time = time.add(const Duration(milliseconds: 100));
+      reader.adapter.handleTouchUp(0.5, 0.5);
+      reader.adapter.handleRelocated(_loc(cfi: start, page: 1));
+      await tester.pump();
+      expect(reader.taps, hasLength(1));
+      expect(reader.emitted.last.position.cfi, start);
+      expect(reader.emitted.last.persist, isFalse);
+
+      // A long press, which turns nothing either.
+      reader.adapter.handleTouchDown(0.5, 0.5);
+      time = time.add(const Duration(milliseconds: 600));
+      reader.adapter.handleTouchUp(0.5, 0.5);
+      reader.adapter.handleRelocated(_loc(cfi: _cfiA, page: 3));
+      await tester.pump();
+      expect(reader.emitted.last.persist, isFalse);
+
+      expect(savedCfis(reader), <String>[_cfiA, page4]);
+
+      await _close(tester, reader);
+    });
+
+    testWidgets('the page a restore settled on before the locations loaded is '
+        'saved when they re-send it', (WidgetTester tester) async {
+      final _Reader reader = _open(null, locations: false);
+      reader.adapter.handleRelocated(
+        _loc(cfi: _cfiA, page: 3, progress: 0, ready: false),
+      );
+      await tester.pump();
+      expect(reader.ready, isTrue);
+      expect(reader.emitted, isEmpty);
+
+      reader.adapter.handleLocationLoaded();
+      reader.adapter.handleRelocated(_loc(cfi: _cfiA, page: 3, progress: 0.3));
+      await tester.pump();
+
+      expect(reader.emitted.single.position.cfi, _cfiA);
+      expect(reader.emitted.single.persist, isTrue);
+
+      await _close(tester, reader);
+    });
+
+    testWidgets('a page turned to before the locations loaded is saved when '
+        'they re-send it', (WidgetTester tester) async {
+      DateTime time = DateTime(2026, 12, 7, 9);
+      final _Reader reader = _open(null, now: () => time, locations: false);
+      reader.adapter.handleRelocated(
+        _loc(cfi: _cfiA, page: 3, progress: 0, ready: false),
+      );
+      await tester.pump();
+      await reader.adapter.next();
+      reader.adapter.handleRelocated(
+        _loc(cfi: page4, page: 4, progress: 0, ready: false),
+      );
+      await tester.pump();
+      expect(reader.emitted, isEmpty);
+
+      time = time.add(const Duration(seconds: 20));
+      reader.adapter.handleLocationLoaded();
+      reader.adapter.handleRelocated(_loc(cfi: page4, page: 4, progress: 0.31));
+      await tester.pump();
+
+      expect(reader.emitted.single.position.cfi, page4);
+      expect(reader.emitted.single.persist, isTrue);
+
+      await _close(tester, reader);
+    });
+
+    testWidgets('a repeat of the page on screen is saved and doesn\'t use up '
+        'the turn', (WidgetTester tester) async {
+      DateTime time = DateTime(2026, 12, 7, 9);
+      final _Reader reader = await settledOnPage3(tester, () => time);
+
+      await reader.adapter.next();
+      reader.adapter.handleRelocated(_loc(cfi: _cfiA, page: 3, progress: 0.3));
+      time = time.add(const Duration(milliseconds: 300));
+      reader.adapter.handleRelocated(_loc(cfi: page4, page: 4, progress: 0.31));
+      await tester.pump();
+
+      expect(savedCfis(reader), <String>[_cfiA, _cfiA, page4]);
+      expect(reader.emitted, hasLength(3));
+
+      await _close(tester, reader);
+    });
+
+    testWidgets('a turn on the last page licenses nothing once 1.5 s have '
+        'passed', (WidgetTester tester) async {
+      const String last = 'epubcfi(/6/20!/4/2/90:0)';
+      DateTime time = DateTime(2026, 12, 7, 9);
+      final _Reader reader = _open(null, now: () => time);
+      reader.adapter.handleRelocated(
+        _loc(cfi: last, href: _ch3, page: 9, pages: 9, progress: 1),
+      );
+      await tester.pump();
+      expect(savedCfis(reader), <String>[last]);
+
+      // The book's last page: nothing turns, and nothing is reported.
+      await reader.adapter.next();
+      time = time.add(const Duration(seconds: 2));
+      reader.adapter.handleRelocated(
+        _loc(cfi: 'epubcfi(/6/20!/4/2/1:0)', href: _ch3, page: 1, pages: 9),
+      );
+      await tester.pump();
+
+      expect(reader.emitted.last.persist, isFalse);
+      expect(savedCfis(reader), <String>[last]);
+
+      await _close(tester, reader);
+    });
+
+    testWidgets('a page an open settled on off its target isn\'t the reader\'s '
+        'place: after a tap and 1.5 s, a report of it is only shown', (
+      WidgetTester tester,
+    ) async {
+      DateTime time = DateTime(2026, 12, 7, 9);
+      final _Reader reader = _open(
+        const ReadingPosition.epub(href: _ch2, progression: 0.5),
+        now: () => time,
+      );
+      reader.adapter.handleRelocated(_loc(page: 1));
+      reader.adapter.handleRelocated(_loc(cfi: 'epubcfi(p2)', page: 2));
+      await tester.pump(const Duration(seconds: 11));
+      expect(reader.ready, isTrue);
+      expect(reader.emitted, isEmpty, reason: 'held: page 2 isn\'t page 5');
+
+      // A tap for the chrome, then the viewer reports the page again.
+      reader.adapter.handleTouchDown(0.5, 0.5);
+      time = time.add(const Duration(milliseconds: 100));
+      reader.adapter.handleTouchUp(0.5, 0.5);
+      time = time.add(const Duration(seconds: 2));
+      reader.adapter.handleRelocated(_loc(cfi: 'epubcfi(p2)', page: 2));
+      await tester.pump();
+
+      expect(reader.emitted.single.position.cfi, 'epubcfi(p2)');
+      expect(reader.emitted.single.persist, isFalse);
+
+      await _close(tester, reader);
+    });
+
+    testWidgets('chapters that load late re-send a page the viewer moved to, '
+        'still not to be saved', (WidgetTester tester) async {
+      final DateTime time = DateTime(2026, 12, 7, 9);
+      final _Reader reader = await settledOnPage3(tester, () => time);
+      reader.adapter.handleRelocated(_loc(cfi: start, page: 1));
+      await tester.pump();
+
+      reader.adapter.handleChaptersLoaded(<EpubChapter>[_chapter('Two', _ch2)]);
+      await tester.pump();
+
+      expect(reader.emitted, hasLength(3));
+      expect(reader.emitted.last.chapterTitle, 'Two');
+      expect(reader.emitted.last.position.cfi, start);
+      expect(reader.emitted.last.persist, isFalse);
+      expect(savedCfis(reader), <String>[_cfiA]);
+
+      await _close(tester, reader);
+    });
+
+    testWidgets('a layout change after the viewer moved by itself keeps the '
+        'place the reader chose', (WidgetTester tester) async {
+      final _Reader reader = await _settledWith(tester, light);
+      // The viewer moves to another page by itself (a resize, say).
+      reader.adapter.handleRelocated(_loc(cfi: 'epubcfi(B)', page: 2));
+      await tester.pump();
+      expect(reader.emitted.last.position.cfi, 'epubcfi(B)');
+
+      await reader.adapter.applySettings(light.copyWith(fontSize: 22));
+      await tester.pump();
+
+      expect(reader.calls, <String>['theme', 'relayout', 'display $_cfiA']);
+
+      await _close(tester, reader);
+    });
   });
 
   group('dispose', () {

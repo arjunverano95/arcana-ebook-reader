@@ -61,6 +61,16 @@ class EpubController {
     webViewController?.callMethod('previous');
   }
 
+  /// Sets the system back-gesture band at each side of the web view, in
+  /// logical pixels. A swipe that starts inside it doesn't turn the page.
+  /// 0 turns the band off on that side.
+  Future<void> setEdgeSwipeInsets({
+    required double left,
+    required double right,
+  }) async {
+    await webViewController?.callMethod('setEdgeSwipeInsets', [left, right]);
+  }
+
   ///Returns current location of epub viewer
   Future<EpubLocation> getCurrentLocation() async {
     final result = await _request('getCurrentLocation');

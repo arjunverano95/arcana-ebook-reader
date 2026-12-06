@@ -13,6 +13,7 @@ var lastCfiRange = null;
 var selectionTimeout = null;
 var hasSentSelection = false; // Track if we've actually sent a selection event to Flutter
 var lastTapCoords = null; // Store the last tap coordinates for onTouchDown/onTouchUp callbacks
+var edgeSwipeInsets = { left: 0, right: 0 }; // System back-gesture band at each side, in px; set by setEdgeSwipeInsets
 var interceptFootnotes = false; // Send footnote taps to Flutter instead of navigating
 var currentLoadToken = 0; // Incremented per loadBook; stale async callbacks bail out
 
@@ -2384,6 +2385,10 @@ function setManager(manager) {
   rendition.manager(manager);
 }
 
+function setEdgeSwipeInsets(left, right) {
+  edgeSwipeInsets = { left: Math.max(0, Number(left) || 0), right: Math.max(0, Number(right) || 0) };
+}
+
 function setFontSize(fontSize) {
   rendition.themes.fontSize(`${fontSize}px`);
   rendition.reportLocation();
@@ -2912,6 +2917,19 @@ function checkSelectionAndReapplyBlocking() {
   }
 }
 
+// True when a touch starts inside the system back-gesture band at either
+// side of the web view. x is measured in the web view's own viewport: the
+// iframe's left edge plus the touch's clientX inside the iframe.
+function startsInEdgeBand(el, t) {
+  var left = edgeSwipeInsets.left, right = edgeSwipeInsets.right;
+  if (!(left > 0) && !(right > 0)) return false;
+  var frame = el && el.ownerDocument && el.ownerDocument.defaultView && el.ownerDocument.defaultView.frameElement;
+  var offset = frame ? frame.getBoundingClientRect().left : 0;
+  var x = offset + t.clientX;
+  var width = window.innerWidth;
+  return x < left || x > width - right;
+}
+
 function detectSwipe(el, func) {
   swipe_det = new Object();
   swipe_det.sX = 0;
@@ -2919,6 +2937,7 @@ function detectSwipe(el, func) {
   swipe_det.eX = 0;
   swipe_det.eY = 0;
   swipe_det.blocked = false; // Track if swipe should be blocked
+  swipe_det.fromEdge = false; // Track if the touch started in the system back-gesture band
   swipe_det.hasMoved = false; // Track if touch has moved
   swipe_det.touchStartTime = null; // Track when touch started
   var min_x = 50;  //min x swipe for horizontal swipe
@@ -2940,6 +2959,7 @@ function detectSwipe(el, func) {
         swipe_det.sY = t.screenY;
         swipe_det.eX = swipe_det.sX;
         swipe_det.eY = swipe_det.sY;
+        swipe_det.fromEdge = startsInEdgeBand(el, t);
       }
       // Don't preventDefault yet - allow taps to deselect
     } else {
@@ -2951,6 +2971,7 @@ function detectSwipe(el, func) {
       swipe_det.sY = t.screenY;
       swipe_det.eX = swipe_det.sX;
       swipe_det.eY = swipe_det.sY;
+      swipe_det.fromEdge = startsInEdgeBand(el, t);
     }
   }, { capture: true, passive: false }); // Use options object with passive: false
   ele.addEventListener('touchmove', function (e) {
@@ -3024,6 +3045,16 @@ function detectSwipe(el, func) {
       swipe_det.blocked = false;
       swipe_det.hasMoved = false;
       swipe_det.touchStartTime = null;
+      return;
+    }
+
+    // A swipe that started in the system back-gesture band is the system's
+    // (the edge swipe that reveals the bars in immersive mode); never a page turn.
+    if (swipe_det.fromEdge) {
+      swipe_det.fromEdge = false;
+      swipe_det.hasMoved = false;
+      swipe_det.touchStartTime = null;
+      direc = "";
       return;
     }
 

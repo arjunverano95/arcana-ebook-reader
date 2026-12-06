@@ -269,7 +269,8 @@ class _ReaderScaffoldState extends State<ReaderScaffold> {
     // A new place means a page turn that didn't come from a tap (a swipe).
     final bool moved =
         previous != null && !previous.position.samePlace(progress.position);
-    _saver.report(progress.position);
+    // A page the viewer moved to by itself is shown, never saved.
+    if (progress.persist) _saver.report(progress.position);
     setState(() => _progress = progress);
     if (moved) _setChromeVisible(false);
   }

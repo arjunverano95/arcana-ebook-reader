@@ -60,6 +60,12 @@ Internal project documentation.
 - Change: in the iframe's `touchEndHandler`, a touch whose target is inside `a[href]` doesn't call `callFlutterHandler('onTouchUp', …)`. The touch-down is still sent, and the rest of the handler is unchanged.
 - Why: epub.js navigates an in-book link itself. The touch-up of the same touch also reached the app, which read it as a tap and turned the page, or toggled the chrome. Only the page knows the touch was on a link. The app treats a touch-down with no touch-up as no tap, and the next touch-down replaces it.
 
+### 6. No inline height on #viewer
+
+- File: `lib/assets/webpage/html/epubView.js`.
+- Change: `loadBook` no longer sets `#viewer`'s `style.height` from `window.innerHeight` (the two lines that did are removed). `#viewer` is sized by `swipe.html`'s CSS (`height: 100%`).
+- Why: the value was a bare number, so in standards mode it was ignored, except when `innerHeight` was 0. That happens when the WebView has no size yet as the book loads. `0` is a valid length, so `#viewer` kept `height: 0px`, and the body's `align-items: center` put the page half a viewport down, cut off, for the rest of that open. epub.js re-lays out on resize, so with the line gone a zero size at load time is harmless.
+
 ## Why it is vendored
 
 The package can't be configured to do any of this from outside. Arcana is offline-only and ships without INTERNET, and the book content it opens is untrusted, so the web view settings and handlers had to change at the source.
@@ -77,7 +83,7 @@ dependency_overrides:
 ## On upgrade
 
 1. Copy the new version's `lib/`, `pubspec.yaml` and `LICENSE` over this folder.
-2. Re-apply all five changes above: the `blockNetworkLoads` line, the policy file with its barrel export and the three `epub_web_view_io.dart` edits, the `href` and `locationsReady` fields in `locationPayload` and `EpubLocation`, the `displayError` handler with `onDisplayError`, and the link check in `touchEndHandler`.
+2. Re-apply all six changes above: the `blockNetworkLoads` line, the policy file with its barrel export and the three `epub_web_view_io.dart` edits, the `href` and `locationsReady` fields in `locationPayload` and `EpubLocation`, the `displayError` handler with `onDisplayError`, the link check in `touchEndHandler`, and the removal of the `#viewer` height lines in `loadBook`.
 3. Update the version in this file.
 4. Check the patch with:
 

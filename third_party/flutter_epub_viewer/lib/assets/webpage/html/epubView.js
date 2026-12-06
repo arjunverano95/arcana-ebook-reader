@@ -154,8 +154,6 @@ function loadBook(data, opts) {
   clearSelectionOnPageChange = clearSelectionOnNav !== undefined ? clearSelectionOnNav : true;
   // Store the selectAnnotationRange setting
   selectAnnotationRange = selectAnnotationRangeParam !== undefined ? selectAnnotationRangeParam : false;
-  var viewportHeight = window.innerHeight;
-  document.getElementById('viewer').style.height = viewportHeight;
   var opening;
   if (bookUrl) {
     // Served by URL: epub.js fetches only what it displays, and images and

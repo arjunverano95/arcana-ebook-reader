@@ -68,11 +68,12 @@ T _as<T>(String detected, T Function() f) {
 /// container holds. Throws a typed [ImportException] for an empty, unknown,
 /// unsupported, DRM-protected or structurally broken file.
 Detection sniff(FileSource src) {
-  if (src.length == 0)
+  if (src.length == 0) {
     throw const ImportException(
       ImportErrorKind.empty,
       'the file is empty (0 bytes)',
     );
+  }
   final head = src.readUpTo(0, 4096);
 
   if (head.length >= 4 &&
@@ -84,31 +85,41 @@ Detection sniff(FileSource src) {
   if (indexOfBytes(head, '%PDF-'.codeUnits, limit: 1024) >= 0) {
     return const Detection(BookFormat.pdf, '%PDF- header');
   }
-  if (hasPrefix(head, 'Rar!\x1A\x07'.codeUnits))
+  if (hasPrefix(head, 'Rar!\x1A\x07'.codeUnits)) {
     _unsupported('cbr', 'RAR archives (CBR) are not supported yet');
-  if (hasPrefix(head, const [0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C]))
+  }
+  if (hasPrefix(head, const [0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C])) {
     _unsupported('cb7', '7-Zip archives (CB7) are not supported');
-  if (hasPrefix(head, 'AT&TFORM'.codeUnits))
+  }
+  if (hasPrefix(head, 'AT&TFORM'.codeUnits)) {
     _unsupported('djvu', 'DjVu is not supported');
-  if (hasPrefix(head, 'TPZ'.codeUnits))
+  }
+  if (hasPrefix(head, 'TPZ'.codeUnits)) {
     _unsupported('topaz', 'Kindle Topaz books are not supported');
-  if (hasPrefix(head, 'CONT\x02\x00'.codeUnits))
+  }
+  if (hasPrefix(head, 'CONT\x02\x00'.codeUnits)) {
     _unsupported('kfx', 'Kindle KFX books are not supported');
-  if (hasPrefix(head, const [0xEA, 0x44, 0x52, 0x4D, 0x49, 0x4F, 0x4E, 0xEE]))
+  }
+  if (hasPrefix(head, const [0xEA, 0x44, 0x52, 0x4D, 0x49, 0x4F, 0x4E, 0xEE])) {
     _drm('kfx', 'Kindle KFX book with DRM');
-  if (hasPrefix(head, 'ITOLITLS'.codeUnits))
+  }
+  if (hasPrefix(head, 'ITOLITLS'.codeUnits)) {
     _unsupported('lit', 'Microsoft Reader LIT is not supported');
-  if (hasPrefix(head, 'ITSF'.codeUnits))
+  }
+  if (hasPrefix(head, 'ITSF'.codeUnits)) {
     _unsupported('chm', 'CHM help files are not supported');
-  if (hasPrefix(head, '%!PS'.codeUnits))
+  }
+  if (hasPrefix(head, '%!PS'.codeUnits)) {
     _unsupported('postscript', 'PostScript is not supported');
+  }
 
   final pdb = _pdbType(head, src.length);
   if (pdb != null) return _palm(src, pdb);
 
   final image = sniffImage(head);
-  if (image != null)
+  if (image != null) {
     _unknown(image.mime, 'an image (${image.mime}), not a book');
+  }
   for (final (sig, at, what) in _binaries) {
     if (hasPrefix(head, sig, at)) _unknown(what, 'a $what file, not a book');
   }
@@ -182,16 +193,18 @@ Detection _zip(FileSource src, Uint8List head) {
   // so a truncated EPUB is reported as an EPUB.
   var hint = 'zip';
   if (hasPrefix(head, 'mimetype'.codeUnits, 30) &&
-      hasPrefix(head, 'application/epub+zip'.codeUnits, 38))
+      hasPrefix(head, 'application/epub+zip'.codeUnits, 38)) {
     hint = 'epub';
+  }
   final zip = _as(hint, () => ZipReader.open(src));
   final files = zip.entries.where((e) => !e.isDirectory).toList();
   if (files.isEmpty) _unknown('zip', 'an empty ZIP archive');
 
   final mt = zip.find('mimetype');
   final mime = mt == null ? '' : latin1.decode(zip.prefix(mt, 128)).trim();
-  if (mime.startsWith('application/vnd.oasis.opendocument'))
+  if (mime.startsWith('application/vnd.oasis.opendocument')) {
     _unsupported('odf', 'OpenDocument files are not supported ($mime)');
+  }
   if (zip.find('[Content_Types].xml') != null) {
     final word = zip.entries.any((e) => e.name.startsWith('word/'));
     _unsupported(
@@ -235,11 +248,12 @@ Detection _zip(FileSource src, Uint8List head) {
         entry: candidate,
       );
     }
-    if (fb2s.isNotEmpty)
+    if (fb2s.isNotEmpty) {
       corrupt(
         '${candidate.name} in the ZIP is not a FictionBook document',
         detected: 'fb2Zip',
       );
+    }
   }
 
   final images = content.where((e) => looksLikeImageName(e.name)).length;
@@ -267,14 +281,16 @@ final _encMethod = RegExp(
 /// Apple FairPlay (sinf.xml), or any encryption.xml method other than font
 /// obfuscation, which a reader can undo without a key.
 void _epubDrm(ZipReader zip) {
-  if (zip.findIgnoreCase('META-INF/rights.xml') != null)
+  if (zip.findIgnoreCase('META-INF/rights.xml') != null) {
     _drm('epub', 'EPUB with Adobe DRM (META-INF/rights.xml)');
+  }
   if (zip.findIgnoreCase('META-INF/license.lcpl') != null ||
       zip.findIgnoreCase('license.lcpl') != null) {
     _drm('epub', 'EPUB with Readium LCP DRM (license.lcpl)');
   }
-  if (zip.findIgnoreCase('META-INF/sinf.xml') != null)
+  if (zip.findIgnoreCase('META-INF/sinf.xml') != null) {
     _drm('epub', 'EPUB with Apple FairPlay DRM (META-INF/sinf.xml)');
+  }
   final enc = zip.findIgnoreCase('META-INF/encryption.xml');
   if (enc == null) return;
   final xml = utf8.decode(
@@ -283,8 +299,9 @@ void _epubDrm(ZipReader zip) {
   );
   final bad = {for (final m in _encMethod.allMatches(xml)) m.group(1)!}
       .difference(fontObfuscation);
-  if (bad.isNotEmpty)
+  if (bad.isNotEmpty) {
     _drm('epub', 'EPUB with encrypted content (${bad.join(', ')})');
+  }
 }
 
 // ---------------------------------------------------------------- PDB
@@ -356,12 +373,15 @@ Detection _palm(FileSource src, String tc) {
 /// [b] decoded far enough to read its markup: BOM, then the UTF-16 NUL
 /// pattern, else Latin-1 (every markup byte of interest is ASCII).
 String _sniffText(Uint8List b) {
-  if (b.length >= 3 && b[0] == 0xEF && b[1] == 0xBB && b[2] == 0xBF)
+  if (b.length >= 3 && b[0] == 0xEF && b[1] == 0xBB && b[2] == 0xBF) {
     return utf8.decode(b.sublist(3), allowMalformed: true);
-  if (b.length >= 2 && b[0] == 0xFF && b[1] == 0xFE)
+  }
+  if (b.length >= 2 && b[0] == 0xFF && b[1] == 0xFE) {
     return utf16le.decodeAll(Uint8List.sublistView(b, 2));
-  if (b.length >= 2 && b[0] == 0xFE && b[1] == 0xFF)
+  }
+  if (b.length >= 2 && b[0] == 0xFE && b[1] == 0xFF) {
     return utf16be.decodeAll(Uint8List.sublistView(b, 2));
+  }
   final u16 = utf16ByNulPattern(b);
   if (u16 != null) return u16.decodeAll(b);
   return latin1.decode(b);
@@ -429,19 +449,23 @@ Detection _text(Uint8List head) {
   }
   final s = _sniffText(head);
   final t = s.trimLeft().replaceFirst('﻿', '');
-  if (t.startsWith(r'{\rtf'))
+  if (t.startsWith(r'{\rtf')) {
     _unsupported('rtf', 'RTF documents are not supported');
+  }
   if (t.startsWith('<')) {
     final m = markupRoot(t);
-    if (m.root == 'FictionBook')
+    if (m.root == 'FictionBook') {
       return const Detection(BookFormat.fb2, 'XML root element FictionBook');
-    if (m.htmlDoctype || m.root?.toLowerCase() == 'html')
+    }
+    if (m.htmlDoctype || m.root?.toLowerCase() == 'html') {
       _unsupported('html', 'HTML files are not supported yet');
-    if (m.prolog)
+    }
+    if (m.prolog) {
       _unknown(
         'xml',
         'an XML document (root ${m.root ?? 'unknown'}), not a book',
       );
+    }
   }
   return const Detection(BookFormat.txt, 'plain text');
 }

@@ -48,8 +48,9 @@ class _Utf8Decoder implements TextDecoder {
               .takeBytes();
     if (_start && b.length >= 3) {
       _start = false;
-      if (b[0] == 0xEF && b[1] == 0xBB && b[2] == 0xBF)
+      if (b[0] == 0xEF && b[1] == 0xBB && b[2] == 0xBF) {
         b = Uint8List.sublistView(b, 3);
+      }
     }
     final end = completeUtf8Length(b);
     _carry = Uint8List.fromList(Uint8List.sublistView(b, end));
@@ -131,8 +132,9 @@ class _Utf16Decoder implements TextDecoder {
       _start = false;
       if (units[0] == 0xFEFF) units.removeAt(0);
     }
-    if (units.isNotEmpty && units.last >= 0xD800 && units.last <= 0xDBFF)
+    if (units.isNotEmpty && units.last >= 0xD800 && units.last <= 0xDBFF) {
       _highSurrogate = units.removeLast();
+    }
     return String.fromCharCodes(units);
   }
 

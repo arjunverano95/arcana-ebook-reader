@@ -102,15 +102,17 @@ BookMetadata inspectCbz(
     }
   }
   final coverEntry = pages[coverIndex];
-  if (coverEntry.size > maxCoverBytes)
+  if (coverEntry.size > maxCoverBytes) {
     tooLarge('comic cover page is over ${maxCoverBytes >> 20} MB');
+  }
   final cover = zip.read(coverEntry, maxBytes: maxCoverBytes);
   final t = sniffImage(cover);
-  if (t == null)
+  if (t == null) {
     corrupt(
       'comic cover page ${coverEntry.name} is not an image',
       detected: 'cbz',
     );
+  }
   return BookMetadata(
     title: title ?? fallbackTitle,
     authors: authors,

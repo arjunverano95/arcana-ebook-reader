@@ -29,8 +29,9 @@ int _safePos(Uint8List raw, int t, {required bool utf8Text}) {
   }
   for (var k = s - 1; k >= 0 && k >= s - 10; k--) {
     final c = raw[k];
-    if (c == 0x3B || c == 0x20 || c == 0x3E)
+    if (c == 0x3B || c == 0x20 || c == 0x3E) {
       break; // ';', space, '>': not in an entity
+    }
     if (c == 0x26) {
       s = k; // '&': inside an entity
       break;
@@ -176,8 +177,9 @@ List<NavPoint> mobi7ToEpub(
         ?.group(2)
         ?.replaceAll(RegExp('<[^>]+>'), '')
         .trim();
-    if (title != null && title.isNotEmpty)
+    if (title != null && title.isNotEmpty) {
       headingToc.add(NavPoint(plainText(title), file));
+    }
     w.addDocument(
       file,
       xhtmlPage(

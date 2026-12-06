@@ -57,20 +57,24 @@ int _firstSafe(Uint8List b) {
 /// the answer is windows-1252, the Latin-1 fallback.
 EncodingGuess detectEncoding(Uint8List sample) {
   final b = sample;
-  if (b.length >= 3 && b[0] == 0xEF && b[1] == 0xBB && b[2] == 0xBF)
+  if (b.length >= 3 && b[0] == 0xEF && b[1] == 0xBB && b[2] == 0xBF) {
     return EncodingGuess(utf8Codec, 1, 'UTF-8 BOM');
-  if (b.length >= 2 && b[0] == 0xFF && b[1] == 0xFE)
+  }
+  if (b.length >= 2 && b[0] == 0xFF && b[1] == 0xFE) {
     return EncodingGuess(utf16le, 1, 'UTF-16LE BOM');
-  if (b.length >= 2 && b[0] == 0xFE && b[1] == 0xFF)
+  }
+  if (b.length >= 2 && b[0] == 0xFE && b[1] == 0xFF) {
     return EncodingGuess(utf16be, 1, 'UTF-16BE BOM');
+  }
 
   final utf16 = utf16ByNulPattern(b);
-  if (utf16 != null)
+  if (utf16 != null) {
     return EncodingGuess(
       utf16,
       0.9,
       'UTF-16 without BOM (NUL in every other byte)',
     );
+  }
 
   var high = 0;
   for (final c in b) {

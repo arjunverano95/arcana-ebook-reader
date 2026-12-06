@@ -256,8 +256,9 @@ EpubSummary expectValidEpub(String path, {bool kindleUris = true}) {
       }
       if (e.name == 'mimetype' ||
           e.name.startsWith('META-INF/') ||
-          e.name == opfPath)
+          e.name == opfPath) {
         continue;
+      }
       expect(
         listed,
         contains(e.name),
@@ -309,8 +310,9 @@ EpubSummary expectValidEpub(String path, {bool kindleUris = true}) {
         final ref = attr == null ? null : e.getAttribute(attr);
         if (ref == null ||
             ref.isEmpty ||
-            RegExp(r'^[a-zA-Z][a-zA-Z0-9+.-]*:').hasMatch(ref))
+            RegExp(r'^[a-zA-Z][a-zA-Z0-9+.-]*:').hasMatch(ref)) {
           continue;
+        }
         final target = ref.startsWith('#') ? doc : resolveHref(dir, ref);
         expect(
           zip.find(target),

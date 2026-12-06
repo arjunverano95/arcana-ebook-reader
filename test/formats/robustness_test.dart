@@ -65,8 +65,9 @@ void main() {
 
   group('truncated file, for every format', () {
     for (final MapEntry(key: format, value: rel) in onePerFormat.entries) {
-      if (format == BookFormat.txt)
+      if (format == BookFormat.txt) {
         continue; // below: a cut text file is still text
+      }
       for (final frac in const [0.1, 0.5, 0.9]) {
         test('$rel cut to ${(frac * 100).round()}%', () {
           final b = fixtureBytes(rel);

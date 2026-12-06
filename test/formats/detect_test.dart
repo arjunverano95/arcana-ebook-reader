@@ -255,10 +255,18 @@ void main() {
       // set the "encrypted" flag (bit 0 of the general-purpose flags) in every header
       final b = Uint8List.fromList(z);
       for (var i = 0; i + 4 < b.length; i++) {
-        if (b[i] == 0x50 && b[i + 1] == 0x4B && b[i + 2] == 3 && b[i + 3] == 4)
+        if (b[i] == 0x50 &&
+            b[i + 1] == 0x4B &&
+            b[i + 2] == 3 &&
+            b[i + 3] == 4) {
           b[i + 6] |= 1;
-        if (b[i] == 0x50 && b[i + 1] == 0x4B && b[i + 2] == 1 && b[i + 3] == 2)
+        }
+        if (b[i] == 0x50 &&
+            b[i + 1] == 0x4B &&
+            b[i + 2] == 1 &&
+            b[i + 3] == 2) {
           b[i + 8] |= 1;
+        }
       }
       expect(
         importError(scratch('drm/locked.cbz', b)),

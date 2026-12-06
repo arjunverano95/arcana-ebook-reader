@@ -37,10 +37,12 @@ String resolveHref(String base, String href) {
 }
 
 String decodeXmlBytes(Uint8List b) {
-  if (b.length >= 2 && b[0] == 0xFF && b[1] == 0xFE)
+  if (b.length >= 2 && b[0] == 0xFF && b[1] == 0xFE) {
     return utf16le.decodeAll(Uint8List.sublistView(b, 2));
-  if (b.length >= 2 && b[0] == 0xFE && b[1] == 0xFF)
+  }
+  if (b.length >= 2 && b[0] == 0xFE && b[1] == 0xFF) {
     return utf16be.decodeAll(Uint8List.sublistView(b, 2));
+  }
   final s = utf8.decode(b, allowMalformed: true);
   return s.startsWith('﻿') ? s.substring(1) : s;
 }
@@ -73,8 +75,9 @@ BookMetadata inspectEpub(
   required List<String> warnings,
 }) {
   final container = zip.findIgnoreCase('META-INF/container.xml');
-  if (container == null)
+  if (container == null) {
     corrupt('EPUB has no META-INF/container.xml', detected: 'epub');
+  }
   final c = parseXmlEntry(zip, container, 'META-INF/container.xml', 'epub');
   final rootfiles = c.findAllElements('rootfile', namespace: '*').toList();
   final rootfile = rootfiles.firstWhere(
@@ -87,12 +90,14 @@ BookMetadata inspectEpub(
   final opfEntry = opfPath.isEmpty
       ? null
       : (zip.find(opfPath) ?? zip.findIgnoreCase(opfPath));
-  if (opfEntry == null)
+  if (opfEntry == null) {
     corrupt('EPUB package document "$opfPath" is missing', detected: 'epub');
+  }
   final opf = parseXmlEntry(zip, opfEntry, opfPath, 'epub');
   final pkg = opf.rootElement;
-  if (pkg.localName != 'package')
+  if (pkg.localName != 'package') {
     corrupt('$opfPath is not an OPF package document', detected: 'epub');
+  }
   final base = opfPath.contains('/')
       ? opfPath.substring(0, opfPath.lastIndexOf('/') + 1)
       : '';
@@ -100,8 +105,9 @@ BookMetadata inspectEpub(
   final metadata = pkg.findElements('metadata', namespace: '*').firstOrNull;
   final manifest = pkg.findElements('manifest', namespace: '*').firstOrNull;
   final spine = pkg.findElements('spine', namespace: '*').firstOrNull;
-  if (manifest == null || spine == null)
+  if (manifest == null || spine == null) {
     corrupt('$opfPath has no manifest or no spine', detected: 'epub');
+  }
 
   final items = <String, ({String path, String type, String props})>{};
   for (final i in manifest.findElements('item', namespace: '*')) {
@@ -123,13 +129,15 @@ BookMetadata inspectEpub(
       missing++;
     }
   }
-  if (found == 0)
+  if (found == 0) {
     corrupt(
       'EPUB spine lists no document that exists in the archive',
       detected: 'epub',
     );
-  if (missing > 0)
+  }
+  if (missing > 0) {
     warnings.add('EPUB spine lists $missing missing document(s)');
+  }
 
   String? meta(String name) =>
       _text(metadata?.findElements(name, namespace: '*').firstOrNull);

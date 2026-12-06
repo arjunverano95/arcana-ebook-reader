@@ -425,8 +425,9 @@ final _nameRe = RegExp(_name, caseSensitive: false);
 bool _nameAt(List<int> b, int i, int stride, int zero) {
   for (var k = 0; k < _name.length; k++) {
     final p = i + k * stride;
-    if ((b[stride == 2 ? p + 1 - zero : p] | 0x20) != _name.codeUnitAt(k))
+    if ((b[stride == 2 ? p + 1 - zero : p] | 0x20) != _name.codeUnitAt(k)) {
       return false;
+    }
     if (stride == 2 && b[p + zero] != 0) return false;
   }
   return true;
@@ -526,8 +527,9 @@ List<String> putAliceEpub(String rel, String from) {
       text[name] ??= utf8.decode(files[name] ?? fail('no entry $name'));
   String cut(String s, RegExp re, String what, {int? count}) {
     final found = re.allMatches(s).length;
-    if (count != null ? found != count : found == 0)
+    if (count != null ? found != count : found == 0) {
       fail('expected ${count ?? 'at least one'} $what, found $found');
+    }
     return s.replaceAll(re, '');
   }
 
@@ -574,8 +576,9 @@ List<String> putAliceEpub(String rel, String from) {
     for (final d in docs)
       if (header.hasMatch(textOf(d))) d,
   ];
-  if (headerDocs.length != 1)
+  if (headerDocs.length != 1) {
     fail('expected one pg-header element, found ${headerDocs.length}');
+  }
   final headerBytes = utf8
       .encode(header.firstMatch(textOf(headerDocs.single))!.group(0)!)
       .length;
@@ -597,8 +600,9 @@ List<String> putAliceEpub(String rel, String from) {
     for (final d in docs)
       if (footer.hasMatch(textOf(d))) d,
   ];
-  if (footerDocs.length != 1)
+  if (footerDocs.length != 1) {
     fail('expected one pg-footer element, found ${footerDocs.length}');
+  }
   final licence = footerDocs.single,
       licenceHref = licence.substring(dir.length);
   if (!RegExp(r'<body\b[^>]*>\s*</body>')
@@ -660,8 +664,9 @@ List<String> putAliceEpub(String rel, String from) {
     '\\bsrc="${RegExp.escape(licenceHref)}(?:#[^"]*)?"[\\s\\S]*?</navPoint>',
   );
   for (final m in navPoint.allMatches(textOf(ncxPath))) {
-    if ('<navPoint'.allMatches(m.group(0)!).length != 1)
+    if ('<navPoint'.allMatches(m.group(0)!).length != 1) {
       fail('a navPoint for $licenceHref has children');
+    }
   }
   final navPoints = navPoint.allMatches(textOf(ncxPath)).length;
   text[ncxPath] = cut(
@@ -699,8 +704,9 @@ List<String> putAliceEpub(String rel, String from) {
     if (!RegExp(
       '#pg-header|#pg-footer|$_name',
       caseSensitive: false,
-    ).hasMatch(css))
+    ).hasMatch(css)) {
       continue;
+    }
     final (kept, dropped) = dropCssRules(
       css,
       (sel) => RegExp(
@@ -720,8 +726,9 @@ List<String> putAliceEpub(String rel, String from) {
   }
   for (final MapEntry(:key, :value) in files.entries) {
     if (namesInAnyEncoding(value)) fail('$key still names Gutenberg');
-    if (latin1.decode(value).contains(licenceHref))
+    if (latin1.decode(value).contains(licenceHref)) {
       fail('$key still refers to $licenceHref');
+    }
   }
   putZip(rel, files);
   return log;
@@ -737,8 +744,9 @@ List<String> putAliceEpub(String rel, String from) {
     if (open < 0) break;
     final close = css.indexOf('}', open);
     final nested = css.indexOf('{', open + 1);
-    if (close < 0 || (nested >= 0 && nested < close))
+    if (close < 0 || (nested >= 0 && nested < close)) {
       throw StateError('nested or unclosed CSS block at $open');
+    }
     if (drop(css.substring(i, open))) {
       dropped++;
     } else {
@@ -876,8 +884,9 @@ Uint8List scrubMobi(File src, Scrub log) {
 (int, int) _trailing(Uint8List rec, int flags) {
   var end = rec.length;
   for (var bit = 15; bit >= 1; bit--) {
-    if (flags & (1 << bit) != 0)
+    if (flags & (1 << bit) != 0) {
       end -= varLenFromEnd(Uint8List.sublistView(rec, 0, end));
+    }
   }
   if (flags & 1 == 0) return (end, 0);
   final size = (rec[end - 1] & 3) + 1;
@@ -885,8 +894,9 @@ Uint8List scrubMobi(File src, Scrub log) {
 }
 
 void _scrubText(PdbParts pdb, MobiHeader h, Scrub log, Kf8Book? kf8) {
-  if (h.compression != 1 && h.compression != 2)
+  if (h.compression != 1 && h.compression != 2) {
     throw StateError('${log.fixture}: text compression ${h.compression}');
+  }
   final bodies = <Uint8List>[],
       texts = <Uint8List>[],
       tails = <Uint8List>[],
@@ -936,8 +946,9 @@ void _scrubText(PdbParts pdb, MobiHeader h, Scrub log, Kf8Book? kf8) {
     // fragments. calibre splits a long PG footer into several parts and gives
     // each its own copy of the pg-footer element, so the footer runs to the
     // end of the last part that holds one. Flows 1+ are CSS (and SVG).
-    if (!sameBytes(kf8.raw, original))
+    if (!sameBytes(kf8.raw, original)) {
       throw StateError('${log.fixture}: the KF8 text read two ways differs');
+    }
     final (from, to) = kf8.flows.first;
     _scrubMarkup(
       text,
@@ -952,8 +963,9 @@ void _scrubText(PdbParts pdb, MobiHeader h, Scrub log, Kf8Book? kf8) {
           if (from + m.start > last) last = from + m.start;
         }
         for (final s in kf8.sections) {
-          if (s.skelOffset <= last && last < s.skelOffset + s.length)
+          if (s.skelOffset <= last && last < s.skelOffset + s.length) {
             return s.skelOffset + s.length;
+          }
         }
         return to;
       },
@@ -984,8 +996,9 @@ void _scrubText(PdbParts pdb, MobiHeader h, Scrub log, Kf8Book? kf8) {
     var body = bodies[i];
     if (changed && h.compression == 2) {
       body = palmDocCompress(t);
-      if (!sameBytes(palmDocDecompress(body), t))
+      if (!sameBytes(palmDocDecompress(body), t)) {
         throw StateError('${log.fixture}: PalmDOC round trip failed');
+      }
       log.recompressed++;
     } else if (changed) {
       body = t;
@@ -1014,14 +1027,16 @@ int? _guideToc(Uint8List text, int after) {
     if (!RegExp(
       r'''\btype\s*=\s*["']?toc\b''',
       caseSensitive: false,
-    ).hasMatch(tag))
+    ).hasMatch(tag)) {
       continue;
+    }
     final pos = RegExp(
       r'''\bfilepos\s*=\s*["']?0*(\d+)''',
       caseSensitive: false,
     ).firstMatch(tag);
-    if (pos != null && int.parse(pos.group(1)!) > after)
+    if (pos != null && int.parse(pos.group(1)!) > after) {
       return int.parse(pos.group(1)!);
+    }
   }
   return null;
 }
@@ -1077,8 +1092,9 @@ int _tagEnd(Uint8List b, int i, int to) {
       continue;
     }
     if (c == 0x3E) return j + 1;
-    if (c != 0x20 && c != 0x09 && c != 0x0A && c != 0x0D)
+    if (c != 0x20 && c != 0x09 && c != 0x0A && c != 0x0D) {
       afterEquals = c == 0x3D;
+    }
   }
   return to;
 }
@@ -1227,10 +1243,11 @@ void _scrubTag(Uint8List b, int s, int e, Scrub log) {
       n = _fill(b, vStart, vEnd);
     } else if (attr == 'href') {
       const neutral = 'https://example.invalid/';
-      if (value.length < neutral.length)
+      if (value.length < neutral.length) {
         throw StateError(
           '${log.fixture}: href "$value" is too short to neutralise',
         );
+      }
       final url = ascii.encode(neutral.padRight(value.length, 'x'));
       var changed = 0;
       for (var k = 0; k < url.length; k++) {
@@ -1246,10 +1263,11 @@ void _scrubTag(Uint8List b, int s, int e, Scrub log) {
     log.attributes++;
     log.attributeBytes += n;
   }
-  if (names(b, s, e))
+  if (names(b, s, e)) {
     throw StateError(
       '${log.fixture}: a tag still names Gutenberg: ${latin1.decode(b.sublist(s, e))}',
     );
+  }
 }
 
 /// Blanks, at the same length, every CNCX string (TOC labels and the like)
@@ -1305,10 +1323,11 @@ Uint8List _dropExth(Uint8List rec, MobiHeader h, Scrub log) {
   }
   if (keptCount == count) return rec;
   final nameOffset = d.getUint32(84);
-  if (nameOffset < p)
+  if (nameOffset < p) {
     throw StateError(
       '${log.fixture}: the full name is not after the EXTH block',
     );
+  }
   final body = kept.takeBytes();
   final exthLength = 12 + body.length;
   final out = BytesBuilder(copy: false)
@@ -1820,10 +1839,11 @@ List<String> verify() {
   for (final f in fixtures) {
     final file = File('$outRoot/${f.path}');
     final bytes = file.readAsBytesSync();
-    if (bytes.length >= maxFixtureBytes)
+    if (bytes.length >= maxFixtureBytes) {
       problems.add(
         '${f.path}: ${bytes.length} bytes, not under $maxFixtureBytes',
       );
+    }
     for (final where in gutenbergIn(file, bytes)) {
       problems.add('${f.path}: names Gutenberg in $where');
     }
@@ -1843,10 +1863,12 @@ List<String> verify() {
       }
       if (f.path.contains('/alice.')) {
         final m = r.metadata;
-        if (m.title != "Alice's Adventures in Wonderland")
+        if (m.title != "Alice's Adventures in Wonderland") {
           problems.add('${f.path}: title "${m.title}"');
-        if (m.authors.join('; ') != 'Lewis Carroll')
+        }
+        if (m.authors.join('; ') != 'Lewis Carroll') {
           problems.add('${f.path}: authors ${m.authors}');
+        }
         if (m.cover == null) problems.add('${f.path}: no cover');
         final epub = File(r.readablePath);
         for (final where in gutenbergIn(epub, epub.readAsBytesSync())) {
@@ -1881,8 +1903,9 @@ List<String> gutenbergIn(File file, Uint8List bytes) {
       final zip = ZipReader.open(fs);
       for (final e in zip.entries) {
         if (!e.isDirectory &&
-            namesInAnyEncoding(zip.read(e, maxBytes: 64 << 20)))
+            namesInAnyEncoding(zip.read(e, maxBytes: 64 << 20))) {
           out.add('ZIP entry ${e.name}');
+        }
       }
     } else if (const {'.pdb', '.mobi', '.azw3'}.contains(ext)) {
       final pdb = PdbFile.open(fs);
@@ -1898,8 +1921,9 @@ List<String> gutenbergIn(File file, Uint8List bytes) {
       } else {
         final book = MobiFile.open(pdb);
         for (final h in {book.mobi, ?book.kf8}) {
-          if (namesInAnyEncoding(book.rawText(h)))
+          if (namesInAnyEncoding(book.rawText(h))) {
             out.add('the text of the header at record ${h.recordBase}');
+          }
         }
       }
     }

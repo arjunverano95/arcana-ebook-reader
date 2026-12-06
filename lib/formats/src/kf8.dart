@@ -48,14 +48,16 @@ IndexTable readIndex(MobiFile book, MobiHeader h, int indxRel) {
   final numRecords = r0.u32(24);
   final encoding = r0.u32(28);
   final numCncx = r0.u32Or(52, 0);
-  if (numRecords > 4096 || numCncx > 4096)
+  if (numRecords > 4096 || numCncx > 4096) {
     corrupt('INDX at record $base claims $numRecords records / $numCncx CNCX');
+  }
   String dec(Uint8List b) => encoding == 65001
       ? utf8.decode(b, allowMalformed: true)
       : latin1.decode(b);
 
-  if (headerLen >= r0.length)
+  if (headerLen >= r0.length) {
     corrupt('INDX at record $base: TAGX offset past the record');
+  }
   final tagx = Bin(
     r0.view(headerLen, r0.length - headerLen),
     'TAGX (record $base)',
@@ -91,12 +93,14 @@ IndexTable readIndex(MobiFile book, MobiHeader h, int indxRel) {
       pdb.record(base + 1 + i),
       'INDX entries (record ${base + 1 + i})',
     );
-    if (rec.asciiOr(0, 4) != 'INDX')
+    if (rec.asciiOr(0, 4) != 'INDX') {
       corrupt('record ${base + 1 + i} is not an INDX entry record');
+    }
     final idxt = rec.u32(20);
     final count = rec.u32(24);
-    if (count > 65535)
+    if (count > 65535) {
       corrupt('INDX record ${base + 1 + i} claims $count entries');
+    }
     for (var j = 0; j < count; j++) {
       final off = rec.u16(idxt + 4 + 2 * j);
       final nameLen = rec.u8(off);
@@ -130,8 +134,9 @@ IndexTable readIndex(MobiFile book, MobiHeader h, int indxRel) {
         if (valueCount != null) {
           for (var k = 0; k < valueCount * numValues; k++) {
             final v = varLenForward(rec.b, pos);
-            if (v.length == 0)
+            if (v.length == 0) {
               corrupt('INDX entry "$name" runs past its record');
+            }
             values.add(v.value);
             pos += v.length;
           }
@@ -139,8 +144,9 @@ IndexTable readIndex(MobiFile book, MobiHeader h, int indxRel) {
           var consumed = 0;
           while (consumed < valueBytes!) {
             final v = varLenForward(rec.b, pos);
-            if (v.length == 0)
+            if (v.length == 0) {
               corrupt('INDX entry "$name" runs past its record');
+            }
             values.add(v.value);
             pos += v.length;
             consumed += v.length;
@@ -182,8 +188,9 @@ class Kf8Book {
     for (final e in frag.entries) {
       final pos = e.tags[6];
       final insert = int.tryParse(e.name);
-      if (pos == null || pos.length < 2 || insert == null)
+      if (pos == null || pos.length < 2 || insert == null) {
         corrupt('KF8 FRAG entry "${e.name}" lacks its position');
+      }
       fragTable.add((
         insertOffset: insert,
         fid: e.tags[4]?.first ?? -1,
@@ -196,13 +203,16 @@ class Kf8Book {
     for (final e in skel.entries) {
       final numFrag = e.tags[1]?.first;
       final pos = e.tags[6];
-      if (numFrag == null || pos == null || pos.length < 2)
+      if (numFrag == null || pos == null || pos.length < 2) {
         corrupt('KF8 SKEL entry "${e.name}" lacks its fields');
-      if (f + numFrag > fragTable.length)
+      }
+      if (f + numFrag > fragTable.length) {
         corrupt('KF8 SKEL needs more fragments than FRAG holds');
+      }
       final s = Kf8Section(pos[0], pos[1], fragTable.sublist(f, f + numFrag));
-      if (s.skelOffset + s.length > raw.length)
+      if (s.skelOffset + s.length > raw.length) {
         corrupt('KF8 part ${sections.length} runs past the text');
+      }
       sections.add(s);
       f += numFrag;
     }
@@ -218,8 +228,9 @@ class Kf8Book {
     final out = <(int, int)>[];
     for (var i = 0; i < n; i++) {
       final s = r.u32(12 + i * 8), e = r.u32(16 + i * 8);
-      if (s > e || e > raw.length)
+      if (s > e || e > raw.length) {
         corrupt('FDST flow $i ($s..$e) lies outside the text (${raw.length})');
+      }
       out.add((s, e));
     }
     return out.isEmpty ? [(0, raw.length)] : out;
@@ -385,11 +396,12 @@ class _Rewriter {
     bool inlineSvg = false,
     String title = '',
   }) {
-    if (inlineSvg)
+    if (inlineSvg) {
       s = s.replaceAllMapped(
         _tagRe,
         (m) => _inlineSvgFlow(m.group(0)!, title) ?? m.group(0)!,
       );
+    }
     var t = s.replaceAllMapped(_embedRe, (m) {
       final href = image(Kf8Book.b32(m.group(1)!) - 1); // 1-based
       return href == null ? _missing : '$prefix$href';
@@ -466,7 +478,7 @@ String _unesc(String s) => s.replaceAllMapped(
   RegExp(r'&(#x[0-9A-Fa-f]+|#[0-9]+|amp|lt|gt|quot|apos);'),
   (m) {
     final e = m.group(1)!;
-    if (e[0] != '#')
+    if (e[0] != '#') {
       return const {
         'amp': '&',
         'lt': '<',
@@ -474,6 +486,7 @@ String _unesc(String s) => s.replaceAllMapped(
         'quot': '"',
         'apos': "'",
       }[e]!;
+    }
     final c = int.tryParse(
       e.substring(e[1] == 'x' ? 2 : 1),
       radix: e[1] == 'x' ? 16 : 10,
@@ -510,12 +523,14 @@ String? svgReplacement(
       .substring(0, open.length - (selfClose ? 2 : 1))
       .replaceAll(_a11yAttrRe, '')
       .trimRight();
-  if (!RegExp(r'\sxmlns\s*=').hasMatch(head))
+  if (!RegExp(r'\sxmlns\s*=').hasMatch(head)) {
     head += ' xmlns="http://www.w3.org/2000/svg"';
+  }
   for (final a in const ['id', 'aid']) {
     final v = _attr(imgTag, a);
-    if (v != null && _attr(head, a) == null)
+    if (v != null && _attr(head, a) == null) {
       head += ' $a="${v.replaceAll('"', '&quot;')}"';
+    }
   }
   final alt = _attr(imgTag, 'alt');
   final label = (alt != null ? _unesc(alt) : (isCover ? title : '')).trim();

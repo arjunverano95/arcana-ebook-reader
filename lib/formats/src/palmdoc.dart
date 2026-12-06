@@ -26,17 +26,19 @@ import 'txt.dart';
       detected: 'palmDoc',
     );
   }
-  if (compression != 1 && compression != 2)
+  if (compression != 1 && compression != 2) {
     corrupt(
       'PalmDOC uses unknown compression $compression',
       detected: 'palmDoc',
     );
+  }
   if (count == 0) corrupt('PalmDOC has no text records', detected: 'palmDoc');
-  if (count >= pdb.count)
+  if (count >= pdb.count) {
     truncated(
       'PalmDOC lists $count text records; the file holds ${pdb.count - 1}',
       detected: 'palmDoc',
     );
+  }
   final cap = textLength * 2 + (1 << 20);
   Iterable<Uint8List> records() sync* {
     var total = 0;
@@ -46,10 +48,11 @@ import 'txt.dart';
           ? palmDocDecompress(rec, what: 'PalmDOC record $i')
           : rec;
       total += text.length;
-      if (total > cap)
+      if (total > cap) {
         corrupt(
           'PalmDOC text decodes past twice its declared $textLength bytes',
         );
+      }
       yield text;
     }
   }
@@ -85,8 +88,9 @@ Uint8List palmDocDecompress(Uint8List src, {String what = 'PalmDOC record'}) {
   while (i < n) {
     final c = src[i++];
     if (c >= 1 && c <= 8) {
-      if (i + c > n)
+      if (i + c > n) {
         corrupt('$what: literal run of $c bytes runs past the end');
+      }
       out.setRange(o, o + c, src, i);
       o += c;
       i += c;
@@ -97,8 +101,9 @@ Uint8List palmDocDecompress(Uint8List src, {String what = 'PalmDOC record'}) {
       final pair = ((c << 8) | src[i++]) & 0x3FFF;
       final distance = pair >> 3;
       final length = (pair & 7) + 3;
-      if (distance == 0 || distance > o)
+      if (distance == 0 || distance > o) {
         corrupt('$what: back-reference out of range ($distance > $o)');
+      }
       final from = o - distance;
       for (var k = 0; k < length; k++) {
         out[o + k] = out[from + k]; // may overlap the bytes it is writing

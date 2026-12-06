@@ -737,8 +737,9 @@ void main() {
         BookFormat.epub,
         BookFormat.pdf,
         BookFormat.cbz,
-      }.contains(format))
+      }.contains(format)) {
         continue;
+      }
       test(rel, () {
         final a = imp(fixture(rel), out: 'det-a'),
             b = imp(fixture(rel), out: 'det-b');

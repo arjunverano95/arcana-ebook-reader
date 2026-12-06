@@ -37,8 +37,12 @@ div.image img { max-width: 100%; }
 /// names an encoding this library lacks, or a UTF-8 claim the bytes break,
 /// falls back to detection with a warning.
 TextCodec fb2Codec(Uint8List head, List<String> warnings) {
-  if (head.length >= 3 && head[0] == 0xEF && head[1] == 0xBB && head[2] == 0xBF)
+  if (head.length >= 3 &&
+      head[0] == 0xEF &&
+      head[1] == 0xBB &&
+      head[2] == 0xBF) {
     return utf8Codec;
+  }
   if (head.length >= 2 && head[0] == 0xFF && head[1] == 0xFE) return utf16le;
   if (head.length >= 2 && head[0] == 0xFE && head[1] == 0xFF) return utf16be;
   final u16 = utf16ByNulPattern(head);
@@ -50,10 +54,11 @@ TextCodec fb2Codec(Uint8List head, List<String> warnings) {
       .firstMatch(prolog);
   final guess = detectEncoding(head);
   if (m == null) {
-    if (guess.codec != utf8Codec)
+    if (guess.codec != utf8Codec) {
       warnings.add(
         'FB2 has no encoding declaration and is not UTF-8; decoded as ${guess.codec.name}',
       );
+    }
     return guess.codec == utf8Codec ? utf8Codec : guess.codec;
   }
   final declared = codecForLabel(m.group(1)!);
@@ -100,12 +105,13 @@ class _EventSink implements Sink<List<XmlEvent>> {
   final hb = BytesBuilder();
   first.forEach(hb.add);
   final head = hb.takeBytes();
-  if (head.isEmpty)
+  if (head.isEmpty) {
     throw const ImportException(
       ImportErrorKind.empty,
       'the FictionBook document is empty',
       detected: 'fb2',
     );
+  }
   final codec = fb2Codec(head, warnings);
 
   final c = _Fb2(w, warnings);
@@ -142,11 +148,12 @@ class _EventSink implements Sink<List<XmlEvent>> {
     final before = events;
     input.add(pending.substring(0, cut));
     sinceEvents = events == before ? sinceEvents + cut : 0;
-    if (sinceEvents > (8 << 20))
+    if (sinceEvents > (8 << 20)) {
       corrupt(
         'FB2 stops parsing as XML (8 MB without a complete element)',
         detected: 'fb2',
       );
+    }
     pending = pending.substring(cut);
   }
 
@@ -159,8 +166,9 @@ class _EventSink implements Sink<List<XmlEvent>> {
     }
     while (it.moveNext()) {
       total += it.current.length;
-      if (total > maxFb2Bytes)
+      if (total > maxFb2Bytes) {
         tooLarge('FictionBook is over ${maxFb2Bytes >> 20} MB');
+      }
       feed(dec.add(it.current));
     }
     feed(dec.close());
@@ -326,11 +334,12 @@ class _Fb2 {
       return;
     }
     if (_stack.isEmpty) {
-      if (name != 'FictionBook')
+      if (name != 'FictionBook') {
         corrupt(
           'the root element is <$name>, not <FictionBook>',
           detected: 'fb2',
         );
+      }
       _stack.add(name);
       return;
     }
@@ -404,8 +413,9 @@ class _Fb2 {
         _beginCapture('publisher');
       case 'description/title-info/coverpage/image':
         final href = _attr(e, 'href');
-        if (href != null && href.startsWith('#') && coverId == null)
+        if (href != null && href.startsWith('#') && coverId == null) {
           coverId = href.substring(1);
+        }
     }
   }
 
@@ -430,8 +440,9 @@ class _Fb2 {
         case 'publisher':
           if (v.isNotEmpty) publisher ??= v;
         case 'annotation':
-          if (v.isNotEmpty)
+          if (v.isNotEmpty) {
             annotation ??= v.replaceAll(RegExp(r'\s*\n\s*'), '\n');
+          }
         default:
           if (v.isNotEmpty) _author?[_captureField!] = v;
       }
@@ -456,8 +467,9 @@ class _Fb2 {
     if (_doc != null &&
         _doc!.html.toString().trim().isEmpty &&
         _doc!.file.startsWith('fb') &&
-        file.startsWith('fb'))
+        file.startsWith('fb')) {
       return;
+    }
     _doc = _Doc(file);
     _docs.add(_doc!);
   }
@@ -524,10 +536,12 @@ class _Fb2 {
         _sectionDepth++;
         if (_sectionDepth == 1 && _bodyName == null) _newDoc(_mainFile());
         var sid = id;
-        if (sid == null || sid.isEmpty || _usedIds.contains(safeXmlId(sid)))
+        if (sid == null || sid.isEmpty || _usedIds.contains(safeXmlId(sid))) {
           sid = 'arcana-s${_genId++}';
-        if (id != null && id.isNotEmpty)
+        }
+        if (id != null && id.isNotEmpty) {
           _idFile.putIfAbsent(id, () => _doc!.file);
+        }
         _sectionIds.add(sid);
         _open('<section', '</section>', sid);
       case 'title':
@@ -585,8 +599,10 @@ class _Fb2 {
           if (v != null && _digits.hasMatch(v)) attrs.write(' $k="$v"');
         }
         final align = _attr(e, 'align');
-        if (align != null && const {'left', 'right', 'center'}.contains(align))
+        if (align != null &&
+            const {'left', 'right', 'center'}.contains(align)) {
           attrs.write(' style="text-align: $align"');
+        }
         _open('<$name$attrs', '</$name>', id);
       default:
         final s = _simple[name];
@@ -684,8 +700,9 @@ class _Fb2 {
       );
       written.add(d.file);
     }
-    if (written.isEmpty)
+    if (written.isEmpty) {
       corrupt('FictionBook has no <body> content', detected: 'fb2');
+    }
     for (final (id, _) in _refs) {
       if (!_binHref.containsKey(id) && !_idFile.containsKey(id)) {
         warnings.add('reference to "#$id" has no target; dropped');

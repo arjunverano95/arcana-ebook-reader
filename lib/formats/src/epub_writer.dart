@@ -175,8 +175,9 @@ class EpubWriter {
       m.write('<dc:creator>${esc(a)}</dc:creator>\n');
     }
     m.write('<dc:language>$lang</dc:language>\n');
-    if (meta.publisher != null && meta.publisher!.isNotEmpty)
+    if (meta.publisher != null && meta.publisher!.isNotEmpty) {
       m.write('<dc:publisher>${esc(meta.publisher!)}</dc:publisher>\n');
+    }
     if (meta.description != null && meta.description!.isNotEmpty) {
       m.write('<dc:description>${esc(meta.description!)}</dc:description>\n');
     }
@@ -184,8 +185,9 @@ class EpubWriter {
     final cover = _items
         .where((i) => i.properties == 'cover-image')
         .firstOrNull;
-    if (cover != null)
+    if (cover != null) {
       m.write('<meta name="cover" content="${cover.id}"/>\n'); // EPUB 2 readers
+    }
     m.write('</metadata>\n<manifest>\n');
     for (final i in _items) {
       m.write(

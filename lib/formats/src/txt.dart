@@ -88,10 +88,11 @@ String? _languageForCodec(TextCodec c) => switch (c.name) {
     codec = encoding;
   } else {
     final guess = detectEncoding(sample);
-    if (guess.confidence < 0.6)
+    if (guess.confidence < 0.6) {
       warnings.add(
         'text encoding guessed as ${guess.codec.name}: ${guess.why}',
       );
+    }
     codec = guess.codec;
   }
   final b = _TextBuilder(
@@ -104,8 +105,9 @@ String? _languageForCodec(TextCodec c) => switch (c.name) {
   for (final c in chunks) {
     total += c.length;
     if (total > maxTextBytes) tooLarge('text is over ${maxTextBytes >> 20} MB');
-    if (!codec.streams && total > maxWholeDecodeBytes)
+    if (!codec.streams && total > maxWholeDecodeBytes) {
       tooLarge('${codec.name} text is over ${maxWholeDecodeBytes >> 20} MB');
+    }
     b.add(dec.add(c));
   }
   b.add(dec.close());
@@ -224,8 +226,9 @@ class _TextBuilder {
     }
     switch (mode) {
       case _Mode.block:
-        if (_para.isNotEmpty && !(_cjk(_lastChar) && _cjk(t.codeUnitAt(0))))
+        if (_para.isNotEmpty && !(_cjk(_lastChar) && _cjk(t.codeUnitAt(0)))) {
           _para.write(' ');
+        }
         _para.write(t);
         _lastChar = t.codeUnitAt(t.length - 1);
       case _Mode.line:
@@ -286,10 +289,11 @@ class _TextBuilder {
     _flushHeading();
     _flushPara();
     _flushPart();
-    if (_partNo == 0)
+    if (_partNo == 0) {
       throw const ImportException(
         ImportErrorKind.empty,
         'the text holds nothing but whitespace',
       );
+    }
   }
 }

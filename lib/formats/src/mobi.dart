@@ -59,8 +59,9 @@ class MobiHeader {
     final r = Bin(rec, 'MOBI header (record $base)');
     if (r.asciiOr(16, 4) != 'MOBI') corrupt('record $base has no MOBI header');
     final headerLength = r.u32(20);
-    if (headerLength < 0x18 || 16 + headerLength > rec.length)
+    if (headerLength < 0x18 || 16 + headerLength > rec.length) {
       corrupt('MOBI header length $headerLength does not fit record $base');
+    }
     final encoding = r.u32(28);
     final codec = codecForCodePage(encoding);
     final exth = <int, List<Uint8List>>{};
@@ -72,8 +73,9 @@ class MobiHeader {
         var p = e + 12;
         for (var i = 0; i < count && p + 8 <= rec.length; i++) {
           final type = r.u32(p), len = r.u32(p + 4);
-          if (len < 8 || p + len > rec.length)
+          if (len < 8 || p + len > rec.length) {
             break; // a damaged EXTH ends the list; the book still opens
+          }
           exth.putIfAbsent(type, () => []).add(r.view(p + 8, len - 8));
           p += len;
         }
@@ -81,8 +83,9 @@ class MobiHeader {
     }
     var fullName = '';
     final nameOff = r.u32Or(84, 0), nameLen = r.u32Or(88, 0);
-    if (nameLen > 0 && nameOff + nameLen <= rec.length)
+    if (nameLen > 0 && nameOff + nameLen <= rec.length) {
       fullName = codec.decodeAll(r.view(nameOff, nameLen)).trim();
+    }
     return MobiHeader._(
       recordBase: base,
       compression: r.u16(0),
@@ -170,8 +173,9 @@ class MobiFile {
   MobiFile._(this.pdb, this.mobi, this.kf8);
 
   static MobiFile open(PdbFile pdb) {
-    if (pdb.type != 'BOOK' || pdb.creator != 'MOBI')
+    if (pdb.type != 'BOOK' || pdb.creator != 'MOBI') {
       corrupt('not a MOBI PDB (${pdb.type}${pdb.creator})');
+    }
     final h0 = MobiHeader.parse(pdb.record(0), 0);
     if (h0.encryption != 0) {
       throw ImportException(
@@ -266,19 +270,21 @@ class MobiFile {
       // Entries stack from the end; each set bit above bit 0 is one entry.
       if (flags & (1 << bit) != 0) {
         final size = varLenFromEnd(r);
-        if (size > r.length)
+        if (size > r.length) {
           corrupt(
             'text record $index: trailing entry of $size bytes is bigger than the record',
           );
+        }
         r = Uint8List.sublistView(r, 0, r.length - size);
       }
     }
     if (flags & 1 != 0 && r.isNotEmpty) {
       final size = (r[r.length - 1] & 3) + 1;
-      if (size > r.length)
+      if (size > r.length) {
         corrupt(
           'text record $index: multibyte trailer is bigger than the record',
         );
+      }
       r = Uint8List.sublistView(r, 0, r.length - size);
     }
     return r;
@@ -294,13 +300,15 @@ class MobiFile {
       final text = h.compression == 2
           ? palmDocDecompress(rec, what: 'MOBI text record $index')
           : rec;
-      if (text.length > 64 * 1024)
+      if (text.length > 64 * 1024) {
         corrupt('MOBI text record $index decodes to ${text.length} bytes');
+      }
       out.add(text);
-      if (out.length > cap)
+      if (out.length > cap) {
         corrupt(
           'MOBI text decodes past twice its declared ${h.textLength} bytes',
         );
+      }
     }
     return out.takeBytes();
   }

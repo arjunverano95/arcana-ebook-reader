@@ -51,22 +51,24 @@ ImportResult prepareImportSync(
   TextCodec? codec;
   if (encoding != null) {
     codec = codecForLabel(encoding);
-    if (codec == null)
+    if (codec == null) {
       throw ArgumentError.value(
         encoding,
         'encoding',
         'no codec for this label',
       );
+    }
   }
   String? detected;
   return _typed(() => detected, () {
     final fs = FileSource.open(src);
     try {
-      if (fs.length == 0)
+      if (fs.length == 0) {
         throw const ImportException(
           ImportErrorKind.empty,
           'the file is empty (0 bytes)',
         );
+      }
       final hash = sha256Hex(fs);
       final d = sniff(fs);
       detected = d.format.name;
@@ -74,8 +76,9 @@ ImportResult prepareImportSync(
       ensureFormatEnabled(entry);
       final title = titleFromFileName(src.path);
       final warnings = <String>[];
-      if (entry.converts)
+      if (entry.converts) {
         return _convert(entry, d, fs, hash, outDir, title, warnings, codec);
+      }
       final r = entry.handler(
         FormatInput(
           detection: d,
@@ -160,8 +163,9 @@ void verifyZip(ZipReader zip) {
   for (final e in zip.entries) {
     if (e.isDirectory) continue;
     total += e.size;
-    if (total > maxVerifyBytes)
+    if (total > maxVerifyBytes) {
       tooLarge('archive inflates to over ${maxVerifyBytes >> 30} GB');
+    }
     for (final _ in zip.chunks(e, maxBytes: maxVerifyBytes)) {}
   }
 }

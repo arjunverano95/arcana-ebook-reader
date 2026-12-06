@@ -47,11 +47,12 @@ class ZipReader {
     : _byName = {for (final e in entries.reversed) e.name: e};
 
   static ZipReader open(FileSource src) {
-    if (src.length < 22)
+    if (src.length < 22) {
       truncated(
         'ZIP is ${src.length} bytes, too short for an end record',
         detected: 'zip',
       );
+    }
     final tailLen = src.length < 22 + 0xFFFF ? src.length : 22 + 0xFFFF;
     final tail = src.read(
       src.length - tailLen,
@@ -68,11 +69,12 @@ class ZipReader {
         break;
       }
     }
-    if (at < 0)
+    if (at < 0) {
       truncated(
         'ZIP has no end-of-central-directory record (the file was cut short?)',
         detected: 'zip',
       );
+    }
     final t = Bin(tail, 'ZIP end record');
     final count = t.le16(at + 10),
         cdSize = t.le32(at + 12),
@@ -84,13 +86,15 @@ class ZipReader {
         detected: 'zip64',
       );
     }
-    if (count > maxEntries)
+    if (count > maxEntries) {
       tooLarge('ZIP has $count entries (limit $maxEntries)');
-    if (cdOffset + cdSize > src.length)
+    }
+    if (cdOffset + cdSize > src.length) {
       truncated(
         'ZIP central directory runs past the end of the file',
         detected: 'zip',
       );
+    }
     final cd = Bin(
       src.read(cdOffset, cdSize, what: 'ZIP central directory'),
       'ZIP central directory',
@@ -98,11 +102,12 @@ class ZipReader {
     final entries = <ZipEntry>[];
     var p = 0;
     for (var i = 0; i < count; i++) {
-      if (cd.le32(p) != 0x02014b50)
+      if (cd.le32(p) != 0x02014b50) {
         corrupt(
           'ZIP central directory entry $i has a bad signature',
           detected: 'zip',
         );
+      }
       final flags = cd.le16(p + 8),
           method = cd.le16(p + 10),
           crc = cd.le32(p + 16);
@@ -158,8 +163,9 @@ class ZipReader {
       src.read(e.localHeaderOffset, 30, what: 'ZIP local header of ${e.name}'),
       'ZIP local header',
     );
-    if (h.le32(0) != 0x04034b50)
+    if (h.le32(0) != 0x04034b50) {
       corrupt('ZIP local header of ${e.name} has a bad signature');
+    }
     return e.localHeaderOffset + 30 + h.le16(26) + h.le16(28);
   }
 
@@ -176,8 +182,9 @@ class ZipReader {
         'ZIP entry ${e.name} uses compression method ${e.method}',
       );
     }
-    if (e.size > maxBytes)
+    if (e.size > maxBytes) {
       tooLarge('ZIP entry ${e.name} is ${e.size} bytes (limit $maxBytes)');
+    }
   }
 
   /// The entry's bytes in order, inflated, capped at [maxBytes], then checked
@@ -189,17 +196,20 @@ class ZipReader {
   }) sync* {
     _check(e, maxBytes);
     final start = _dataStart(e);
-    if (start + e.compressedSize > src.length)
+    if (start + e.compressedSize > src.length) {
       truncated('ZIP entry ${e.name} runs past the end of the file');
+    }
     var crc = 0, total = 0;
     Uint8List take(List<int> c) {
       total += c.length;
-      if (total > maxBytes)
+      if (total > maxBytes) {
         tooLarge('ZIP entry ${e.name} inflates past $maxBytes bytes');
-      if (total > e.size)
+      }
+      if (total > e.size) {
         corrupt(
           'ZIP entry ${e.name} inflates past its declared ${e.size} bytes',
         );
+      }
       crc = crc32(c, crc);
       return c is Uint8List ? c : Uint8List.fromList(c);
     }
@@ -219,8 +229,9 @@ class ZipReader {
             ? e.compressedSize - off
             : chunk;
         try {
-          if (n > 0)
+          if (n > 0) {
             inflater.add(src.read(start + off, n, what: 'ZIP entry ${e.name}'));
+          }
           if (off + chunk > e.compressedSize) inflater.close();
         } on FormatException catch (x) {
           corrupt('ZIP entry ${e.name} has bad deflate data (${x.message})');
@@ -234,10 +245,11 @@ class ZipReader {
         }
       }
     }
-    if (total != e.size)
+    if (total != e.size) {
       corrupt(
         'ZIP entry ${e.name} holds $total bytes; the directory says ${e.size}',
       );
+    }
     if (crc != e.crc) corrupt('ZIP entry ${e.name} fails its CRC check');
   }
 

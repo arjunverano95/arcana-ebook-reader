@@ -307,8 +307,17 @@ String htmlToXhtmlBody(String html, {Set<String>? ids}) {
           (name == 'width' || name == 'height') &&
           _length.hasMatch(value)) {
         // MOBI7: <p width="2em"> is a first-line indent, height a top margin.
-        final css = _digits.hasMatch(value) ? '${value}px' : value;
-        style.add(name == 'width' ? 'text-indent: $css' : 'margin-top: $css');
+        // A negative width is a hanging indent (text-indent plus the matching
+        // left margin), as Mobipocket/Kindle render it. A bare number is px.
+        final css = RegExp(r'\d$').hasMatch(value) ? '${value}px' : value;
+        if (name == 'height') {
+          style.add('margin-top: $css');
+        } else if (css.startsWith('-')) {
+          style.add('text-indent: $css');
+          style.add('margin-left: ${css.substring(1)}');
+        } else {
+          style.add('text-indent: $css');
+        }
         return;
       }
       if (name == 'name' && tag == 'a') {

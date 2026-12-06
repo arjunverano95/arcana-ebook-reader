@@ -161,10 +161,11 @@ class _LibraryState extends State<Library> {
       floatingActionButton: Observer(
         builder: (BuildContext context) {
           if (store.books.isEmpty) return const SizedBox.shrink();
-          return FloatingActionButton.extended(
+          return FloatingActionButton(
             onPressed: _import,
-            icon: const Icon(Icons.add),
-            label: const Text('Import'),
+            tooltip: 'Import',
+            shape: const CircleBorder(),
+            child: const Icon(Icons.add),
           );
         },
       ),

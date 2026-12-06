@@ -6,6 +6,8 @@ import 'package:arcana_ebook_reader/formats/formats.dart';
 import 'package:arcana_ebook_reader/formats/src/file_source.dart';
 import 'package:arcana_ebook_reader/formats/src/images.dart';
 import 'package:arcana_ebook_reader/formats/src/kf8.dart' show svgReplacement;
+import 'package:arcana_ebook_reader/formats/src/xhtml.dart'
+    show htmlToXhtmlBody;
 import 'package:arcana_ebook_reader/formats/src/zip_reader.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -192,6 +194,28 @@ void main() {
   });
 
   group('item 3: MOBI / PalmDOC -> EPUB 3', () {
+    test('MOBI 7 width/height: a negative width is a hanging indent', () {
+      final hanging = htmlToXhtmlBody('<p width="-24pt">x</p>');
+      expect(hanging, contains('text-indent: -24pt'));
+      expect(hanging, contains('margin-left: 24pt'));
+
+      final positive = htmlToXhtmlBody('<p width="2em">x</p>');
+      expect(positive, contains('text-indent: 2em'));
+      expect(positive, isNot(contains('margin-left')));
+
+      final bare = htmlToXhtmlBody('<p width="-30">x</p>');
+      expect(bare, contains('text-indent: -30px'));
+      expect(bare, contains('margin-left: 30px'));
+
+      final both = htmlToXhtmlBody('<p height="1em" width="-12pt">x</p>');
+      expect(both, contains('margin-top: 1em'));
+      expect(both, contains('text-indent: -12pt'));
+      expect(both, contains('margin-left: 12pt'));
+
+      final img = htmlToXhtmlBody('<p><img src="a.jpg" width="-5"/></p>');
+      expect(img, isNot(contains('text-indent')));
+      expect(img, isNot(contains('margin-left')));
+    });
     test('MOBI 7 (alice.mobi): title, author, cover, images, TOC', () {
       final (r, s) = converted('mobi7/alice.mobi', BookFormat.mobi7);
       expect(r.metadata.title, "Alice's Adventures in Wonderland");

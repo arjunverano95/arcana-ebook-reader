@@ -1,72 +1,171 @@
-import 'package:hive/hive.dart';
+import 'package:flutter/foundation.dart';
 
-import 'package:arcana_ebook_reader/dto/BookDtos.dart';
+class Book {
+  final String id;
+  final String title;
+  final String author;
+  final DateTime? lastRead;
+  final DateTime addedDate;
+  final int isFavorite;
+  final String filePath;
+  final String fileType;
+  final int fileSize;
+  final String lastReadLocator;
 
-part 'Book.g.dart';
+  /// The cover image bytes. Empty means the book has no cover.
+  final List<int> coverImageData;
+  final int? totalPages;
+  final int? currentPage;
+  final double? progressPercent;
+  final String? description;
+  final String? isbn;
+  final String? publisher;
+  final DateTime? publishDate;
+  final String? language;
+  final int? readingTime;
+  final String? contentHash;
+  final int? converterVersion;
 
-@HiveType(typeId: 1)
-class Book extends HiveObject {
-  @HiveField(0)
-  String id;
+  Book({
+    required this.id,
+    required this.title,
+    required this.author,
+    this.lastRead,
+    required this.addedDate,
+    required this.isFavorite,
+    required this.filePath,
+    required this.fileType,
+    required this.fileSize,
+    required this.lastReadLocator,
+    required this.coverImageData,
+    this.totalPages,
+    this.currentPage,
+    this.progressPercent,
+    this.description,
+    this.isbn,
+    this.publisher,
+    this.publishDate,
+    this.language,
+    this.readingTime,
+    this.contentHash,
+    this.converterVersion,
+  });
 
-  @HiveField(1)
-  String title;
-
-  @HiveField(2)
-  String author;
-  // int pagelength;
-  // int progressPage;
-  // int progressPercent;
-
-  @HiveField(3)
-  DateTime? lastRead;
-
-  @HiveField(4)
-  DateTime addedDate;
-
-  @HiveField(5)
-  int isFavorite;
-
-  @HiveField(6)
-  String filePath;
-
-  @HiveField(7)
-  String fileType;
-
-  @HiveField(8)
-  int fileSize;
-
-  @HiveField(9)
-  String lastReadLocator;
-
-  @HiveField(10)
-  List<int> coverImageData;
-
-  Book(
-      {required this.id,
-      required this.title,
-      required this.author,
-      required this.lastRead,
-      required this.addedDate,
-      required this.isFavorite,
-      required this.filePath,
-      required this.fileType,
-      required this.fileSize,
-      required this.lastReadLocator,
-      required this.coverImageData});
-
-  factory Book.fromDto(BookDto b) {
+  /// A copy with the given fields replaced. A nullable field takes a function
+  /// so it can be cleared: `copyWith(lastRead: () => null)` sets it to null,
+  /// while leaving it out keeps the current value.
+  Book copyWith({
+    String? id,
+    String? title,
+    String? author,
+    DateTime? Function()? lastRead,
+    DateTime? addedDate,
+    int? isFavorite,
+    String? filePath,
+    String? fileType,
+    int? fileSize,
+    String? lastReadLocator,
+    List<int>? coverImageData,
+    int? Function()? totalPages,
+    int? Function()? currentPage,
+    double? Function()? progressPercent,
+    String? Function()? description,
+    String? Function()? isbn,
+    String? Function()? publisher,
+    DateTime? Function()? publishDate,
+    String? Function()? language,
+    int? Function()? readingTime,
+    String? Function()? contentHash,
+    int? Function()? converterVersion,
+  }) {
     return Book(
-        id: b.id,
-        title: b.title,
-        author: b.author,
-        lastRead: b.lastRead,
-        addedDate: b.addedDate,
-        isFavorite: b.isFavorite,
-        filePath: b.filePath,
-        fileType: b.fileType,
-        fileSize: b.fileSize,
-        lastReadLocator: b.lastReadLocator,
-        coverImageData: b.coverImageData);
+      id: id ?? this.id,
+      title: title ?? this.title,
+      author: author ?? this.author,
+      lastRead: lastRead != null ? lastRead() : this.lastRead,
+      addedDate: addedDate ?? this.addedDate,
+      isFavorite: isFavorite ?? this.isFavorite,
+      filePath: filePath ?? this.filePath,
+      fileType: fileType ?? this.fileType,
+      fileSize: fileSize ?? this.fileSize,
+      lastReadLocator: lastReadLocator ?? this.lastReadLocator,
+      coverImageData: coverImageData ?? this.coverImageData,
+      totalPages: totalPages != null ? totalPages() : this.totalPages,
+      currentPage: currentPage != null ? currentPage() : this.currentPage,
+      progressPercent: progressPercent != null
+          ? progressPercent()
+          : this.progressPercent,
+      description: description != null ? description() : this.description,
+      isbn: isbn != null ? isbn() : this.isbn,
+      publisher: publisher != null ? publisher() : this.publisher,
+      publishDate: publishDate != null ? publishDate() : this.publishDate,
+      language: language != null ? language() : this.language,
+      readingTime: readingTime != null ? readingTime() : this.readingTime,
+      contentHash: contentHash != null ? contentHash() : this.contentHash,
+      converterVersion: converterVersion != null
+          ? converterVersion()
+          : this.converterVersion,
+    );
+  }
+
+  @override
+  String toString() {
+    return 'Book(id: $id, title: $title, author: $author, lastRead: $lastRead, addedDate: $addedDate, isFavorite: $isFavorite, filePath: $filePath, fileType: $fileType, fileSize: $fileSize, lastReadLocator: $lastReadLocator, coverImageData: ${coverImageData.length} bytes, totalPages: $totalPages, currentPage: $currentPage, progressPercent: $progressPercent, description: $description, isbn: $isbn, publisher: $publisher, publishDate: $publishDate, language: $language, readingTime: $readingTime, contentHash: $contentHash, converterVersion: $converterVersion)';
+  }
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    return other is Book &&
+        other.id == id &&
+        other.title == title &&
+        other.author == author &&
+        other.lastRead == lastRead &&
+        other.addedDate == addedDate &&
+        other.isFavorite == isFavorite &&
+        other.filePath == filePath &&
+        other.fileType == fileType &&
+        other.fileSize == fileSize &&
+        other.lastReadLocator == lastReadLocator &&
+        listEquals(other.coverImageData, coverImageData) &&
+        other.totalPages == totalPages &&
+        other.currentPage == currentPage &&
+        other.progressPercent == progressPercent &&
+        other.description == description &&
+        other.isbn == isbn &&
+        other.publisher == publisher &&
+        other.publishDate == publishDate &&
+        other.language == language &&
+        other.readingTime == readingTime &&
+        other.contentHash == contentHash &&
+        other.converterVersion == converterVersion;
+  }
+
+  @override
+  int get hashCode {
+    return Object.hashAll([
+      id,
+      title,
+      author,
+      lastRead,
+      addedDate,
+      isFavorite,
+      filePath,
+      fileType,
+      fileSize,
+      lastReadLocator,
+      Object.hashAll(coverImageData),
+      totalPages,
+      currentPage,
+      progressPercent,
+      description,
+      isbn,
+      publisher,
+      publishDate,
+      language,
+      readingTime,
+      contentHash,
+      converterVersion,
+    ]);
   }
 }
